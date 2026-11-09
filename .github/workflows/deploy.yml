@@ -73,6 +73,8 @@ jobs:
     environment: ${{ inputs.environment }}
     permissions:
       contents: read
+    outputs:
+      result: ${{ steps.deploy.outputs.result }}
     env:
       EC2_HOST: ${{ vars.EC2_HOST }}
       EC2_HOST_KEY: ${{ vars.EC2_HOST_KEY }}
@@ -98,6 +100,7 @@ jobs:
       REMOTE_MAINTENANCE_CONFIG_SCRIPT: /tmp/belog-configure-maintenance-${{ github.run_id }}.sh
       REMOTE_ALLOY_CONFIG: /tmp/belog-alloy-${{ github.run_id }}.alloy
       REMOTE_ALLOY_START_SCRIPT: /tmp/belog-start-alloy-${{ github.run_id }}.sh
+      MONITORING_FAILURE_EXIT_CODE: 3
 
     steps:
       - name: Check out repository
@@ -258,13 +261,25 @@ jobs:
             "aws ecr get-login-password --region '$AWS_REGION' | docker login --username AWS --password-stdin '$ECR_REGISTRY'"
 
       - name: Deploy image to inactive environment
+        id: deploy
         run: |
+          set +e
           ssh \
             -i "$HOME/.ssh/belog-deploy-key" \
             -o IdentitiesOnly=yes \
             -o StrictHostKeyChecking=yes \
             "$EC2_USER@$EC2_HOST" \
             "chmod 700 '$REMOTE_SCRIPT' && BELOG_DOMAIN='$API_DOMAIN' BELOG_CERTBOT_EMAIL='$CERTBOT_EMAIL' BELOG_SPRING_PROFILE='$SPRING_PROFILE' BELOG_MONITORING_ENABLED='$MONITORING_ENABLED' BELOG_ROLLBACK_WINDOW_SECONDS='$ROLLBACK_WINDOW_SECONDS' '$REMOTE_SCRIPT' '$IMAGE_REF' '$REMOTE_COMPOSE_FILE' '$REMOTE_NGINX_CONFIG' '$REMOTE_NGINX_BOOTSTRAP_CONFIG' '$REMOTE_CLEANUP_SCRIPT' '$REMOTE_RENEWAL_SCRIPT' '$REMOTE_IMAGE_PRUNE_SCRIPT' '$REMOTE_MAINTENANCE_CONFIG_SCRIPT' '$REMOTE_ALLOY_CONFIG' '$REMOTE_ALLOY_START_SCRIPT'"
+          deploy_status=$?
+          set -e
+
+          case "$deploy_status" in
+            0) echo "result=success" >> "$GITHUB_OUTPUT" ;;
+            "$MONITORING_FAILURE_EXIT_CODE") echo "result=monitoring_failed" >> "$GITHUB_OUTPUT" ;;
+            *) echo "result=failed" >> "$GITHUB_OUTPUT" ;;
+          esac
+
+          exit "$deploy_status"
 
       - name: Remove temporary credentials and script
         if: always()
@@ -277,3 +292,88 @@ jobs:
             "docker logout '$ECR_REGISTRY' >/dev/null 2>&1 || true; rm -f '$REMOTE_SCRIPT' '$REMOTE_COMPOSE_FILE' '$REMOTE_NGINX_CONFIG' '$REMOTE_NGINX_BOOTSTRAP_CONFIG' '$REMOTE_CLEANUP_SCRIPT' '$REMOTE_RENEWAL_SCRIPT' '$REMOTE_IMAGE_PRUNE_SCRIPT' '$REMOTE_MAINTENANCE_CONFIG_SCRIPT' '$REMOTE_ALLOY_CONFIG' '$REMOTE_ALLOY_START_SCRIPT'" \
             || true
           rm -f "$HOME/.ssh/belog-deploy-key"
+
+  notify-result:
+    name: Notify deployment result
+    needs:
+      - publish-image
+      - deploy-inactive
+    if: always()
+    runs-on: ubuntu-latest
+    permissions: {}
+    env:
+      SLACK_DEPLOY_WEBHOOK_URL: ${{ secrets.SLACK_DEPLOY_WEBHOOK_URL }}
+      DEPLOY_ENVIRONMENT: ${{ inputs.environment }}
+      SPRING_PROFILE: ${{ inputs.spring-profile }}
+      PUBLISH_RESULT: ${{ needs.publish-image.result }}
+      DEPLOY_JOB_RESULT: ${{ needs.deploy-inactive.result }}
+      DEPLOY_RESULT: ${{ needs.deploy-inactive.outputs.result }}
+      COMMIT_SHA: ${{ github.sha }}
+      COMMIT_MESSAGE: ${{ github.event.head_commit.message }}
+      ACTOR: ${{ github.actor }}
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+
+    steps:
+      - name: Send deployment result to Slack
+        run: |
+          if [[ -z "$SLACK_DEPLOY_WEBHOOK_URL" ]]; then
+            echo "::warning::SLACK_DEPLOY_WEBHOOK_URL is not configured. Skipping deployment notification."
+            exit 0
+          fi
+
+          if [[ "$DEPLOY_JOB_RESULT" == success ]]; then
+            title="배포 성공"
+            color="#2EB67D"
+            description="새 버전으로 전환했습니다."
+          elif [[ "$DEPLOY_RESULT" == monitoring_failed ]]; then
+            title="배포 성공 · 모니터링 구성 실패"
+            color="#ECB22E"
+            description="앱은 새 버전으로 전환됐습니다. 롤백하지 말고 서버에서 ~/belog/start-alloy.sh ${SPRING_PROFILE} 로 Alloy만 복구하세요."
+          elif [[ "$PUBLISH_RESULT" == cancelled || "$DEPLOY_JOB_RESULT" == cancelled ]]; then
+            title="배포 취소"
+            color="#9E9E9E"
+            description="배포가 취소됐습니다. 실행 로그에서 진행 단계를 확인하세요."
+          elif [[ "$PUBLISH_RESULT" != success ]]; then
+            title="배포 실패 · 이미지 빌드"
+            color="#E01E5A"
+            description="이미지 빌드 또는 게시에 실패해 서버에 배포하지 않았습니다."
+          else
+            title="배포 실패"
+            color="#E01E5A"
+            description="실행 로그에서 실패 단계를 확인하세요."
+          fi
+
+          commit_summary="${COMMIT_SHA:0:7}"
+          commit_title="${COMMIT_MESSAGE%%$'\n'*}"
+          if [[ -n "$commit_title" ]]; then
+            commit_summary="${commit_summary} ${commit_title}"
+          fi
+
+          payload="$(jq -n \
+            --arg title "[${DEPLOY_ENVIRONMENT}] ${title}" \
+            --arg description "$description" \
+            --arg color "$color" \
+            --arg url "$RUN_URL" \
+            --arg commit "$commit_summary" \
+            --arg actor "$ACTOR" \
+            'def escape: gsub("&"; "&amp;") | gsub("<"; "&lt;") | gsub(">"; "&gt;");
+            {
+              text: ($title | escape),
+              attachments: [{
+                color: $color,
+                title: ($title | escape),
+                title_link: $url,
+                text: ($description | escape),
+                fields: [
+                  {title: "커밋", value: ($commit | escape), short: false},
+                  {title: "실행자", value: ($actor | escape), short: true}
+                ]
+              }]
+            }')"
+
+          if ! curl --fail --silent --show-error --max-time 10 \
+            --header "Content-Type: application/json" \
+            --data "$payload" \
+            "$SLACK_DEPLOY_WEBHOOK_URL" >/dev/null; then
+            echo "::warning::Failed to send the deployment result to Slack."
+          fi

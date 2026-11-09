@@ -32,6 +32,7 @@ CERTBOT_EMAIL="${BELOG_CERTBOT_EMAIL:-}"
 ENV_FILE="${DEPLOY_DIR}/.env.${SPRING_PROFILE}"
 ALLOY_ENV_FILE="${DEPLOY_DIR}/.env.alloy.${SPRING_PROFILE}"
 ALLOY_CONTAINER_NAME="belog-alloy"
+MONITORING_FAILURE_EXIT_CODE=3
 MONITORING_ENABLED="${BELOG_MONITORING_ENABLED:-false}"
 ACTIVE_COLOR_FILE="${DEPLOY_DIR}/active-color"
 ACTIVE_IMAGE_FILE="${DEPLOY_DIR}/active-image"
@@ -413,5 +414,5 @@ fi
 
 if [[ "$monitoring_failed" == true ]]; then
   echo "Application deployment succeeded on $target_color, but monitoring setup failed." >&2
-  exit 1
+  exit "$MONITORING_FAILURE_EXIT_CODE"
 fi
