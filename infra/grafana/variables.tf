@@ -23,3 +23,8 @@ variable "loki_data_source_name" {
   description = "로그를 조회할 Loki 데이터 소스 이름 (예: grafanacloud-<stack>-logs)"
   type        = string
 }
+
+variable "slack_contact_point_name" {
+  description = "알림을 보낼 Grafana Contact point 이름 (Grafana에 이미 등록된 Slack 수신처)"
+  type        = string
+}

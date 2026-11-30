@@ -4,3 +4,4 @@
 grafana_url                 = "https://<stack>.grafana.net"
 prometheus_data_source_name = "grafanacloud-<stack>-prom"
 loki_data_source_name       = "grafanacloud-<stack>-logs"
+slack_contact_point_name    = "<Grafana에 등록된 Slack Contact point 이름>"
