@@ -720,6 +720,235 @@
           "sort": "desc"
         }
       }
+    },
+    {
+      "type": "row",
+      "title": "알림 처리",
+      "id": 18,
+      "collapsed": false,
+      "gridPos": {
+        "x": 0,
+        "y": 42,
+        "w": 24,
+        "h": 1
+      },
+      "panels": []
+    },
+    {
+      "type": "timeseries",
+      "title": "Outbox 상태별 건수",
+      "id": 19,
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${prometheus_uid}"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 43,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prometheus_uid}"
+          },
+          "expr": "max by (status) (notification_outbox_messages{job=\"belog\", env=\"$env\"})",
+          "legendFormat": "{{status}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "min": 0,
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "description": "1분마다 DB에서 집계한 대기(pending), 처리 중(processing), 실패(failed) 건수입니다. Blue/Green이 같은 DB를 집계하므로 최대값으로 합칩니다."
+    },
+    {
+      "type": "timeseries",
+      "title": "푸시 발송 결과 (5분 합계)",
+      "id": 20,
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${prometheus_uid}"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 43,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prometheus_uid}"
+          },
+          "expr": "sum by (outcome) (increase(notification_push_sends_total{job=\"belog\", env=\"$env\"}[5m]))",
+          "legendFormat": "{{outcome}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "min": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "description": "FCM 토큰 단위 발송 결과입니다. invalid_token은 만료·삭제된 토큰, retryable_failure는 재시도 대상, permanent_failure는 재시도하지 않는 실패입니다."
+    },
+    {
+      "type": "timeseries",
+      "title": "알림 스케줄러 완료 횟수 (5분 합계)",
+      "id": 21,
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${prometheus_uid}"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 51,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prometheus_uid}"
+          },
+          "expr": "sum by (code_function, outcome) (increase(tasks_scheduled_execution_seconds_count{job=\"belog\", env=\"$env\", code_namespace=~\"org\\\\.com\\\\.belog\\\\.notification\\\\..*\"}[5m]))",
+          "legendFormat": "{{code_function}} {{outcome}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "min": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "description": "작업별·결과별 최근 5분 완료 횟수입니다. processPendingOutbox는 발송 워커(기본 10초 간격), refresh는 Outbox 지표 갱신(60초 간격)입니다. 스케줄러 중단 여부는 이 그래프가 아니라 알림 규칙으로 판단합니다."
+    },
+    {
+      "type": "timeseries",
+      "title": "에러 로그 건수 (5분 합계)",
+      "id": 22,
+      "datasource": {
+        "type": "loki",
+        "uid": "${loki_uid}"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 51,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "${loki_uid}"
+          },
+          "expr": "sum(count_over_time({service_name=\"belog\", env=\"$env\"} | json | log_level=\"ERROR\" [5m])) or (sum(count_over_time({service_name=\"belog\", env=\"$env\"} [5m])) * 0)",
+          "legendFormat": "ERROR"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "min": 0,
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "description": "로그가 수집되는데 에러가 없으면 0, 로그 자체가 수집되지 않으면 빈 값으로 표시합니다."
+    },
+    {
+      "type": "logs",
+      "title": "에러 로그",
+      "id": 23,
+      "datasource": {
+        "type": "loki",
+        "uid": "${loki_uid}"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 59,
+        "w": 24,
+        "h": 12
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "${loki_uid}"
+          },
+          "expr": "{service_name=\"belog\", env=\"$env\"} | json | log_level=\"ERROR\"",
+          "legendFormat": ""
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {
+        "showTime": true,
+        "wrapLogMessage": true,
+        "prettifyLogMessage": false,
+        "enableLogDetails": true,
+        "sortOrder": "Descending",
+        "dedupStrategy": "none"
+      }
     }
   ]
 }
