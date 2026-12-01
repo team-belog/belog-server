@@ -10,6 +10,8 @@ reviews:
     drafts: false
     base_branches:
       - ".*"
+    ignore_title_keywords:
+      - "[Release]"
 
   path_filters:
     - "!**/build/**"

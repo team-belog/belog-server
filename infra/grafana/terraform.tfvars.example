@@ -1,0 +1,7 @@
+# terraform.tfvars로 복사해 값을 채웁니다. terraform.tfvars는 저장소에 커밋하지 않습니다.
+# 서비스 계정 토큰은 이 파일에 두지 않고 환경 변수로 주입합니다.
+#   export TF_VAR_grafana_auth="<service-account-token>"
+grafana_url                 = "https://<stack>.grafana.net"
+prometheus_data_source_name = "grafanacloud-<stack>-prom"
+loki_data_source_name       = "grafanacloud-<stack>-logs"
+slack_contact_point_name    = "<Grafana에 등록된 Slack Contact point 이름>"
