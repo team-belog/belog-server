@@ -149,10 +149,13 @@ class BillService(
         if (command.shares.isEmpty()) {
             throw BusinessException(BillLogErrorCode.EMPTY_BILL_SHARE)
         }
-        val amounts = listOf(command.totalAmount) + command.items.map { item -> item.amount } + command.shares.map { share -> share.amount }
-        if (amounts.any { amount -> amount.signum() <= 0 }) {
+        val itemAmounts = command.items.map { item -> item.amount }
+        val shareAmounts = command.shares.map { share -> share.amount }
+        val positiveAmounts = listOf(command.totalAmount) + shareAmounts
+        if (positiveAmounts.any { amount -> amount.signum() <= 0 } || itemAmounts.any { amount -> amount.signum() < 0 }) {
             throw BusinessException(BillLogErrorCode.INVALID_AMOUNT)
         }
+        val amounts = positiveAmounts + itemAmounts
         if (amounts.any { amount -> !command.currency.supports(amount) }) {
             throw BusinessException(BillLogErrorCode.INVALID_CURRENCY_AMOUNT)
         }
@@ -165,12 +168,12 @@ class BillService(
             throw BusinessException(BillLogErrorCode.DUPLICATE_SHARE_PARTICIPANT)
         }
 
-        val itemTotal = sumAmounts(command.items.map { item -> item.amount })
+        val itemTotal = sumAmounts(itemAmounts)
         if (itemTotal.compareTo(command.totalAmount) != 0) {
             throw BusinessException(BillLogErrorCode.ITEM_TOTAL_MISMATCH)
         }
 
-        val shareTotal = sumAmounts(command.shares.map { share -> share.amount })
+        val shareTotal = sumAmounts(shareAmounts)
         if (shareTotal.compareTo(command.totalAmount) != 0) {
             throw BusinessException(BillLogErrorCode.SHARE_TOTAL_MISMATCH)
         }

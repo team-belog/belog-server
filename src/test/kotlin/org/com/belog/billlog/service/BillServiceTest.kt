@@ -458,6 +458,35 @@ class BillServiceTest {
     }
 
     @Test
+    fun `금액이 0원인 결제 항목이 포함된 결제 내역을 등록하고 조회한다`() {
+        val context = saveMeetingContext()
+        val registeredBill =
+            billService.registerBill(
+                createCommand(
+                    context = context,
+                    items =
+                        listOf(
+                            BillItemCommand("아메리카노", BigDecimal.valueOf(4_000L)),
+                            BillItemCommand("프라푸치노", BigDecimal.valueOf(7_000L)),
+                            BillItemCommand("서비스 쿠키", BigDecimal.ZERO),
+                        ),
+                ),
+            )
+        entityManager.flush()
+        entityManager.clear()
+
+        val result =
+            billService.getBillDetail(
+                billId = registeredBill.billId,
+                userId = requireNotNull(context.creator.user.id),
+            )
+
+        assertEquals(listOf("아메리카노", "프라푸치노", "서비스 쿠키"), result.items.map { item -> item.name })
+        assertEquals(amounts(4_000L, 7_000L, 0L), result.items.map { item -> item.amount })
+        assertEquals(BigDecimal.valueOf(11_000L), result.totalAmount)
+    }
+
+    @Test
     fun `화폐 단위가 허용하지 않는 소수 금액은 등록할 수 없다`() {
         val context = saveMeetingContext()
         val command =
