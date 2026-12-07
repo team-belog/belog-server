@@ -72,7 +72,7 @@ interface GroupMembershipSwagger {
                         mediaType = MediaType.APPLICATION_JSON_VALUE,
                         schema = Schema(implementation = CommonResponse::class),
                         examples = [
-                            ExampleObject(name = "사용자 없음", value = USER_NOT_FOUND_EXAMPLE),
+                            ExampleObject(name = "사용자 없음", ref = CommonOpenApiExample.USER_NOT_FOUND),
                             ExampleObject(name = "그룹 없음", value = GROUP_NOT_FOUND_EXAMPLE),
                         ],
                     ),
@@ -125,9 +125,6 @@ private const val INVALID_INVITE_CODE_EXAMPLE =
 
 private const val ONBOARDING_REQUIRED_EXAMPLE =
     """{"code":"GROUP-E001","message":"온보딩을 완료한 사용자만 그룹 기능을 이용할 수 있습니다.","data":{"fieldErrors":[],"timestamp":"2026-09-20T00:00:00Z"}}"""
-
-private const val USER_NOT_FOUND_EXAMPLE =
-    """{"code":"USER-E001","message":"사용자를 찾을 수 없습니다.","data":{"fieldErrors":[],"timestamp":"2026-09-20T00:00:00Z"}}"""
 
 private const val GROUP_NOT_FOUND_EXAMPLE =
     """{"code":"GROUP-E009","message":"초대 코드에 해당하는 그룹을 찾을 수 없습니다.","data":{"fieldErrors":[],"timestamp":"2026-09-20T00:00:00Z"}}"""

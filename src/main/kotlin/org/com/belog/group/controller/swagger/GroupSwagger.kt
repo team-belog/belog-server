@@ -120,7 +120,9 @@ interface GroupSwagger {
                     Content(
                         mediaType = MediaType.APPLICATION_JSON_VALUE,
                         schema = Schema(implementation = CommonResponse::class),
-                        examples = [ExampleObject(value = GROUP_NOT_FOUND_EXAMPLE)],
+                        examples = [
+                            ExampleObject(name = "그룹 없음", ref = CommonOpenApiExample.GROUP_NOT_FOUND),
+                        ],
                     ),
                 ],
             ),
@@ -175,7 +177,9 @@ interface GroupSwagger {
                     Content(
                         mediaType = MediaType.APPLICATION_JSON_VALUE,
                         schema = Schema(implementation = CommonResponse::class),
-                        examples = [ExampleObject(value = GROUP_NOT_FOUND_EXAMPLE)],
+                        examples = [
+                            ExampleObject(name = "그룹 없음", ref = CommonOpenApiExample.GROUP_NOT_FOUND),
+                        ],
                     ),
                 ],
             ),
@@ -226,7 +230,9 @@ interface GroupSwagger {
                     Content(
                         mediaType = MediaType.APPLICATION_JSON_VALUE,
                         schema = Schema(implementation = CommonResponse::class),
-                        examples = [ExampleObject(value = GROUP_NOT_FOUND_EXAMPLE)],
+                        examples = [
+                            ExampleObject(name = "그룹 없음", ref = CommonOpenApiExample.GROUP_NOT_FOUND),
+                        ],
                     ),
                 ],
             ),
@@ -293,7 +299,9 @@ interface GroupSwagger {
                     Content(
                         mediaType = MediaType.APPLICATION_JSON_VALUE,
                         schema = Schema(implementation = CommonResponse::class),
-                        examples = [ExampleObject(value = GROUP_NOT_FOUND_EXAMPLE)],
+                        examples = [
+                            ExampleObject(name = "그룹 없음", ref = CommonOpenApiExample.GROUP_NOT_FOUND),
+                        ],
                     ),
                 ],
             ),
@@ -359,7 +367,9 @@ interface GroupSwagger {
                     Content(
                         mediaType = MediaType.APPLICATION_JSON_VALUE,
                         schema = Schema(implementation = CommonResponse::class),
-                        examples = [ExampleObject(value = GROUP_NOT_FOUND_EXAMPLE)],
+                        examples = [
+                            ExampleObject(name = "그룹 없음", ref = CommonOpenApiExample.GROUP_NOT_FOUND),
+                        ],
                     ),
                 ],
             ),
@@ -426,7 +436,9 @@ interface GroupSwagger {
                     Content(
                         mediaType = MediaType.APPLICATION_JSON_VALUE,
                         schema = Schema(implementation = CommonResponse::class),
-                        examples = [ExampleObject(value = GROUP_NOT_FOUND_EXAMPLE)],
+                        examples = [
+                            ExampleObject(name = "그룹 없음", ref = CommonOpenApiExample.GROUP_NOT_FOUND),
+                        ],
                     ),
                 ],
             ),
@@ -495,7 +507,9 @@ interface GroupSwagger {
                     Content(
                         mediaType = MediaType.APPLICATION_JSON_VALUE,
                         schema = Schema(implementation = CommonResponse::class),
-                        examples = [ExampleObject(value = USER_NOT_FOUND_EXAMPLE)],
+                        examples = [
+                            ExampleObject(name = "사용자 없음", ref = CommonOpenApiExample.USER_NOT_FOUND),
+                        ],
                     ),
                 ],
             ),
@@ -577,7 +591,9 @@ interface GroupSwagger {
                     Content(
                         mediaType = MediaType.APPLICATION_JSON_VALUE,
                         schema = Schema(implementation = CommonResponse::class),
-                        examples = [ExampleObject(value = GROUP_NOT_FOUND_EXAMPLE)],
+                        examples = [
+                            ExampleObject(name = "그룹 없음", ref = CommonOpenApiExample.GROUP_NOT_FOUND),
+                        ],
                     ),
                 ],
             ),
@@ -670,7 +686,9 @@ interface GroupSwagger {
                     Content(
                         mediaType = MediaType.APPLICATION_JSON_VALUE,
                         schema = Schema(implementation = CommonResponse::class),
-                        examples = [ExampleObject(value = USER_NOT_FOUND_EXAMPLE)],
+                        examples = [
+                            ExampleObject(name = "사용자 없음", ref = CommonOpenApiExample.USER_NOT_FOUND),
+                        ],
                     ),
                 ],
             ),
@@ -749,9 +767,6 @@ private const val INVALID_COVER_IMAGE_SIZE_EXAMPLE =
 private const val ONBOARDING_REQUIRED_EXAMPLE =
     """{"code":"GROUP-E001","message":"온보딩을 완료한 사용자만 그룹 기능을 이용할 수 있습니다.","data":{"fieldErrors":[],"timestamp":"2026-09-15T00:00:00Z"}}"""
 
-private const val USER_NOT_FOUND_EXAMPLE =
-    """{"code":"USER-E001","message":"사용자를 찾을 수 없습니다.","data":{"fieldErrors":[],"timestamp":"2026-09-15T00:00:00Z"}}"""
-
 private const val INVITE_CODE_ISSUANCE_FAILED_EXAMPLE =
     """{"code":"GROUP-E002","message":"초대 코드를 발급할 수 없습니다. 잠시 후 다시 시도해 주세요.","data":{"fieldErrors":[],"timestamp":"2026-09-15T00:00:00Z"}}"""
 
@@ -775,9 +790,6 @@ private const val GROUP_DELETE_OWNER_REQUIRED_EXAMPLE =
 
 private const val UNSETTLED_SETTLEMENT_REQUEST_EXISTS_EXAMPLE =
     """{"code":"BILL_LOG-E023","message":"아직 정산이 완료되지 않았어요","data":{"fieldErrors":[],"timestamp":"2026-09-20T00:00:00Z"}}"""
-
-private const val GROUP_NOT_FOUND_EXAMPLE =
-    """{"code":"GROUP-E012","message":"그룹을 찾을 수 없습니다.","data":{"fieldErrors":[],"timestamp":"2026-09-20T00:00:00Z"}}"""
 
 private const val GET_GROUP_SUCCESS_EXAMPLE =
     """{"code":"GROUP-S005","message":"그룹을 조회했습니다.","data":{"groupId":1,"name":"피놀리와 기니휘기","coverImageUrl":"https://belog-storage.s3.ap-northeast-2.amazonaws.com/group-covers/15/image.webp?...","inviteCode":"QCRJNN","memberCount":15,"canEditCoverImage":true,"canDeleteGroup":true,"schedulingMeetings":[{"meetingId":10,"name":"1박 2일 광주 여행","participants":[{"nickname":"이정원","isMeetingOwner":true},{"nickname":"정다빈","isMeetingOwner":false},{"nickname":"김성연","isMeetingOwner":false}],"participantCount":3,"isMeetingOwner":true,"hasResponded":true}],"activeMeetings":[{"meetingId":11,"name":"여름 부산 여행","participants":[{"nickname":"정다빈","isMeetingOwner":true},{"nickname":"이정원","isMeetingOwner":false}],"participantCount":2,"isMeetingOwner":false}]}}"""

@@ -15,6 +15,7 @@ import org.com.belog.global.response.code.CommonErrorCode
 import org.com.belog.global.response.code.ErrorCode
 import org.com.belog.group.code.GroupErrorCode
 import org.com.belog.meeting.code.MeetingErrorCode
+import org.com.belog.user.code.UserErrorCode
 import org.springdoc.core.customizers.OpenApiCustomizer
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
@@ -82,6 +83,15 @@ class OpenApiConfig {
             ).addExamples(
                 CommonOpenApiExample.NOT_MEETING_OWNER_NAME,
                 Example().value(errorExample(MeetingErrorCode.NOT_MEETING_OWNER)),
+            ).addExamples(
+                CommonOpenApiExample.MEETING_NOT_FOUND_NAME,
+                Example().value(errorExample(MeetingErrorCode.MEETING_NOT_FOUND)),
+            ).addExamples(
+                CommonOpenApiExample.USER_NOT_FOUND_NAME,
+                Example().value(errorExample(UserErrorCode.USER_NOT_FOUND)),
+            ).addExamples(
+                CommonOpenApiExample.GROUP_NOT_FOUND_NAME,
+                Example().value(errorExample(GroupErrorCode.GROUP_NOT_FOUND)),
             ).addResponses(
                 CommonOpenApiResponse.INVALID_REQUEST_NAME,
                 commonErrorResponseWithExamples(

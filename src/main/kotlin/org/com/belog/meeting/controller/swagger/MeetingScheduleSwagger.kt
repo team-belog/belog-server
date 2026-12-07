@@ -73,7 +73,9 @@ interface MeetingScheduleSwagger {
                     Content(
                         mediaType = MediaType.APPLICATION_JSON_VALUE,
                         schema = Schema(implementation = CommonResponse::class),
-                        examples = [ExampleObject(value = MEETING_NOT_FOUND_EXAMPLE)],
+                        examples = [
+                            ExampleObject(name = "만남 없음", ref = CommonOpenApiExample.MEETING_NOT_FOUND),
+                        ],
                     ),
                 ],
             ),
@@ -139,7 +141,9 @@ interface MeetingScheduleSwagger {
                     Content(
                         mediaType = MediaType.APPLICATION_JSON_VALUE,
                         schema = Schema(implementation = CommonResponse::class),
-                        examples = [ExampleObject(value = MEETING_NOT_FOUND_EXAMPLE)],
+                        examples = [
+                            ExampleObject(name = "만남 없음", ref = CommonOpenApiExample.MEETING_NOT_FOUND),
+                        ],
                     ),
                 ],
             ),
@@ -211,7 +215,9 @@ interface MeetingScheduleSwagger {
                     Content(
                         mediaType = MediaType.APPLICATION_JSON_VALUE,
                         schema = Schema(implementation = CommonResponse::class),
-                        examples = [ExampleObject(value = MEETING_NOT_FOUND_EXAMPLE)],
+                        examples = [
+                            ExampleObject(name = "만남 없음", ref = CommonOpenApiExample.MEETING_NOT_FOUND),
+                        ],
                     ),
                 ],
             ),
@@ -301,7 +307,9 @@ interface MeetingScheduleSwagger {
                     Content(
                         mediaType = MediaType.APPLICATION_JSON_VALUE,
                         schema = Schema(implementation = CommonResponse::class),
-                        examples = [ExampleObject(value = MEETING_NOT_FOUND_EXAMPLE)],
+                        examples = [
+                            ExampleObject(name = "만남 없음", ref = CommonOpenApiExample.MEETING_NOT_FOUND),
+                        ],
                     ),
                 ],
             ),
@@ -397,7 +405,9 @@ interface MeetingScheduleSwagger {
                     Content(
                         mediaType = MediaType.APPLICATION_JSON_VALUE,
                         schema = Schema(implementation = CommonResponse::class),
-                        examples = [ExampleObject(value = MEETING_NOT_FOUND_EXAMPLE)],
+                        examples = [
+                            ExampleObject(name = "만남 없음", ref = CommonOpenApiExample.MEETING_NOT_FOUND),
+                        ],
                     ),
                 ],
             ),
@@ -448,9 +458,6 @@ private const val MEETING_DATE_NOT_SCHEDULING_EXAMPLE =
 
 private const val PAST_MEETING_DATE_SELECTION_EXAMPLE =
     """{"code":"MEETING-E022","message":"과거 날짜를 만남 일정으로 지정할 수 없습니다.","data":{"fieldErrors":[],"timestamp":"2026-09-22T00:00:00Z"}}"""
-
-private const val MEETING_NOT_FOUND_EXAMPLE =
-    """{"code":"MEETING-E010","message":"만남을 찾을 수 없습니다.","data":{"fieldErrors":[],"timestamp":"2026-09-22T00:00:00Z"}}"""
 
 private const val NOT_DATE_POLL_MEETING_EXAMPLE =
     """{"code":"MEETING-E012","message":"일정 조율 방식의 만남이 아닙니다.","data":{"fieldErrors":[],"timestamp":"2026-09-22T00:00:00Z"}}"""

@@ -73,7 +73,9 @@ interface PreLogSwagger {
                     Content(
                         mediaType = MediaType.APPLICATION_JSON_VALUE,
                         schema = Schema(implementation = CommonResponse::class),
-                        examples = [ExampleObject(value = MEETING_NOT_FOUND_EXAMPLE)],
+                        examples = [
+                            ExampleObject(name = "만남 없음", ref = CommonOpenApiExample.MEETING_NOT_FOUND),
+                        ],
                     ),
                 ],
             ),
@@ -209,7 +211,9 @@ interface PreLogSwagger {
                     Content(
                         mediaType = MediaType.APPLICATION_JSON_VALUE,
                         schema = Schema(implementation = CommonResponse::class),
-                        examples = [ExampleObject(value = MEETING_NOT_FOUND_EXAMPLE)],
+                        examples = [
+                            ExampleObject(name = "만남 없음", ref = CommonOpenApiExample.MEETING_NOT_FOUND),
+                        ],
                     ),
                 ],
             ),
@@ -269,7 +273,9 @@ interface PreLogSwagger {
                     Content(
                         mediaType = MediaType.APPLICATION_JSON_VALUE,
                         schema = Schema(implementation = CommonResponse::class),
-                        examples = [ExampleObject(value = MEETING_NOT_FOUND_EXAMPLE)],
+                        examples = [
+                            ExampleObject(name = "만남 없음", ref = CommonOpenApiExample.MEETING_NOT_FOUND),
+                        ],
                     ),
                 ],
             ),
@@ -354,7 +360,9 @@ interface PreLogSwagger {
                     Content(
                         mediaType = MediaType.APPLICATION_JSON_VALUE,
                         schema = Schema(implementation = CommonResponse::class),
-                        examples = [ExampleObject(value = MEETING_NOT_FOUND_EXAMPLE)],
+                        examples = [
+                            ExampleObject(name = "만남 없음", ref = CommonOpenApiExample.MEETING_NOT_FOUND),
+                        ],
                     ),
                 ],
             ),
@@ -771,9 +779,6 @@ private const val UPDATE_MEMO_PLAN_SUCCESS_EXAMPLE =
 
 private const val INVALID_PLAN_EXAMPLE =
     """{"code":"PRE_LOG-E001","message":"계획 정보가 올바르지 않습니다.","data":{"fieldErrors":[],"timestamp":"2026-09-22T00:00:00Z"}}"""
-
-private const val MEETING_NOT_FOUND_EXAMPLE =
-    """{"code":"MEETING-E010","message":"만남을 찾을 수 없습니다.","data":{"fieldErrors":[],"timestamp":"2026-09-22T00:00:00Z"}}"""
 
 private const val MEETING_ALREADY_ENDED_EXAMPLE =
     """{"code":"PRE_LOG-E002","message":"종료된 만남에는 계획을 추가할 수 없습니다.","data":{"fieldErrors":[],"timestamp":"2026-09-22T00:00:00Z"}}"""

@@ -65,7 +65,9 @@ interface BillLogSwagger {
                     Content(
                         mediaType = MediaType.APPLICATION_JSON_VALUE,
                         schema = Schema(implementation = CommonResponse::class),
-                        examples = [ExampleObject(value = MEETING_NOT_FOUND_EXAMPLE)],
+                        examples = [
+                            ExampleObject(name = "만남 없음", ref = CommonOpenApiExample.MEETING_NOT_FOUND),
+                        ],
                     ),
                 ],
             ),
@@ -135,7 +137,9 @@ interface BillLogSwagger {
                     Content(
                         mediaType = MediaType.APPLICATION_JSON_VALUE,
                         schema = Schema(implementation = CommonResponse::class),
-                        examples = [ExampleObject(value = MEETING_NOT_FOUND_EXAMPLE)],
+                        examples = [
+                            ExampleObject(name = "만남 없음", ref = CommonOpenApiExample.MEETING_NOT_FOUND),
+                        ],
                     ),
                 ],
             ),
@@ -219,7 +223,7 @@ interface BillLogSwagger {
                         mediaType = MediaType.APPLICATION_JSON_VALUE,
                         schema = Schema(implementation = CommonResponse::class),
                         examples = [
-                            ExampleObject(name = "만남 없음", value = MEETING_NOT_FOUND_EXAMPLE),
+                            ExampleObject(name = "만남 없음", ref = CommonOpenApiExample.MEETING_NOT_FOUND),
                             ExampleObject(name = "영수증 이미지 없음", value = RECEIPT_IMAGE_NOT_FOUND_EXAMPLE),
                         ],
                     ),
@@ -285,9 +289,6 @@ interface BillLogSwagger {
 
 private const val GET_BILL_LOG_SUMMARY_SUCCESS_EXAMPLE =
     """{"code":"BILL_LOG-S003","message":"Bill-log 요약 정보를 조회했습니다.","data":{"totalSpentAmounts":[{"currency":"KRW","amount":11000},{"currency":"USD","amount":12.50}],"completedParticipantCount":1,"pendingParticipantCount":2}}"""
-
-private const val MEETING_NOT_FOUND_EXAMPLE =
-    """{"code":"MEETING-E010","message":"만남을 찾을 수 없습니다.","data":{"fieldErrors":[],"timestamp":"2026-09-30T00:00:00Z"}}"""
 
 private const val ISSUE_RECEIPT_IMAGE_UPLOAD_URL_REQUEST_EXAMPLE =
     """{"contentType":"image/jpeg","fileSize":2457600}"""
