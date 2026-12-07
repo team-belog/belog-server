@@ -71,7 +71,9 @@ interface PostLogSwagger {
                     Content(
                         mediaType = MediaType.APPLICATION_JSON_VALUE,
                         schema = Schema(implementation = CommonResponse::class),
-                        examples = [ExampleObject(value = NOT_MEETING_PARTICIPANT_EXAMPLE)],
+                        examples = [
+                            ExampleObject(name = "만남 참여자가 아님", ref = CommonOpenApiExample.NOT_MEETING_PARTICIPANT),
+                        ],
                     ),
                 ],
             ),
@@ -159,7 +161,9 @@ interface PostLogSwagger {
                     Content(
                         mediaType = MediaType.APPLICATION_JSON_VALUE,
                         schema = Schema(implementation = CommonResponse::class),
-                        examples = [ExampleObject(value = NOT_MEETING_PARTICIPANT_EXAMPLE)],
+                        examples = [
+                            ExampleObject(name = "만남 참여자가 아님", ref = CommonOpenApiExample.NOT_MEETING_PARTICIPANT),
+                        ],
                     ),
                 ],
             ),
@@ -280,7 +284,9 @@ interface PostLogSwagger {
                     Content(
                         mediaType = MediaType.APPLICATION_JSON_VALUE,
                         schema = Schema(implementation = CommonResponse::class),
-                        examples = [ExampleObject(value = NOT_GROUP_MEMBER_EXAMPLE)],
+                        examples = [
+                            ExampleObject(name = "그룹 멤버가 아님", ref = CommonOpenApiExample.NOT_GROUP_MEMBER),
+                        ],
                     ),
                 ],
             ),
@@ -354,7 +360,9 @@ interface PostLogSwagger {
                     Content(
                         mediaType = MediaType.APPLICATION_JSON_VALUE,
                         schema = Schema(implementation = CommonResponse::class),
-                        examples = [ExampleObject(value = NOT_GROUP_MEMBER_EXAMPLE)],
+                        examples = [
+                            ExampleObject(name = "그룹 멤버가 아님", ref = CommonOpenApiExample.NOT_GROUP_MEMBER),
+                        ],
                     ),
                 ],
             ),
@@ -439,8 +447,8 @@ interface PostLogSwagger {
                         mediaType = MediaType.APPLICATION_JSON_VALUE,
                         schema = Schema(implementation = CommonResponse::class),
                         examples = [
-                            ExampleObject(name = "그룹 멤버가 아님", value = NOT_GROUP_MEMBER_EXAMPLE),
-                            ExampleObject(name = "만남 참여자가 아님", value = NOT_MEETING_PARTICIPANT_EXAMPLE),
+                            ExampleObject(name = "그룹 멤버가 아님", ref = CommonOpenApiExample.NOT_GROUP_MEMBER),
+                            ExampleObject(name = "만남 참여자가 아님", ref = CommonOpenApiExample.NOT_MEETING_PARTICIPANT),
                         ],
                     ),
                 ],
@@ -530,8 +538,8 @@ interface PostLogSwagger {
                         mediaType = MediaType.APPLICATION_JSON_VALUE,
                         schema = Schema(implementation = CommonResponse::class),
                         examples = [
-                            ExampleObject(name = "그룹 멤버가 아님", value = NOT_GROUP_MEMBER_EXAMPLE),
-                            ExampleObject(name = "만남 참여자가 아님", value = NOT_MEETING_PARTICIPANT_EXAMPLE),
+                            ExampleObject(name = "그룹 멤버가 아님", ref = CommonOpenApiExample.NOT_GROUP_MEMBER),
+                            ExampleObject(name = "만남 참여자가 아님", ref = CommonOpenApiExample.NOT_MEETING_PARTICIPANT),
                         ],
                     ),
                 ],
@@ -613,7 +621,9 @@ interface PostLogSwagger {
                     Content(
                         mediaType = MediaType.APPLICATION_JSON_VALUE,
                         schema = Schema(implementation = CommonResponse::class),
-                        examples = [ExampleObject(value = NOT_GROUP_MEMBER_EXAMPLE)],
+                        examples = [
+                            ExampleObject(name = "그룹 멤버가 아님", ref = CommonOpenApiExample.NOT_GROUP_MEMBER),
+                        ],
                     ),
                 ],
             ),
@@ -666,7 +676,9 @@ interface PostLogSwagger {
                     Content(
                         mediaType = MediaType.APPLICATION_JSON_VALUE,
                         schema = Schema(implementation = CommonResponse::class),
-                        examples = [ExampleObject(value = NOT_GROUP_MEMBER_EXAMPLE)],
+                        examples = [
+                            ExampleObject(name = "그룹 멤버가 아님", ref = CommonOpenApiExample.NOT_GROUP_MEMBER),
+                        ],
                     ),
                 ],
             ),
@@ -719,7 +731,9 @@ interface PostLogSwagger {
                     Content(
                         mediaType = MediaType.APPLICATION_JSON_VALUE,
                         schema = Schema(implementation = CommonResponse::class),
-                        examples = [ExampleObject(value = NOT_GROUP_MEMBER_EXAMPLE)],
+                        examples = [
+                            ExampleObject(name = "그룹 멤버가 아님", ref = CommonOpenApiExample.NOT_GROUP_MEMBER),
+                        ],
                     ),
                 ],
             ),
@@ -776,14 +790,8 @@ private const val REGISTER_PHOTOS_REQUEST_EXAMPLE =
 private const val REGISTER_PHOTOS_SUCCESS_EXAMPLE =
     """{"code":"POST_LOG-S002","message":"사진 메타데이터가 등록되었습니다.","data":{"photos":[{"photoId":31,"objectKey":"post-logs/7/photos/550e8400-e29b-41d4-a716-446655440000.jpg","capturedAt":"2026-09-28T14:37:21+09:00"}]}}"""
 
-private const val NOT_GROUP_MEMBER_EXAMPLE =
-    """{"code":"GROUP-E013","message":"그룹 멤버만 접근할 수 있습니다.","data":null}"""
-
 private const val MEETING_NOT_FOUND_EXAMPLE =
     """{"code":"MEETING-E010","message":"만남을 찾을 수 없습니다.","data":null}"""
-
-private const val NOT_MEETING_PARTICIPANT_EXAMPLE =
-    """{"code":"MEETING-E011","message":"해당 만남의 참여자가 아닙니다.","data":null}"""
 
 private const val PHOTO_OBJECT_KEY_CONFLICT_EXAMPLE =
     """{"code":"POST_LOG-E008","message":"이미 다른 정보로 등록된 사진입니다.","data":null}"""

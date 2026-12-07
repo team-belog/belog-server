@@ -12,6 +12,9 @@ import io.swagger.v3.oas.models.responses.ApiResponses
 import io.swagger.v3.oas.models.security.SecurityRequirement
 import io.swagger.v3.oas.models.security.SecurityScheme
 import org.com.belog.global.response.code.CommonErrorCode
+import org.com.belog.global.response.code.ErrorCode
+import org.com.belog.group.code.GroupErrorCode
+import org.com.belog.meeting.code.MeetingErrorCode
 import org.springdoc.core.customizers.OpenApiCustomizer
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
@@ -70,6 +73,15 @@ class OpenApiConfig {
             ).addExamples(
                 CommonOpenApiExample.INVALID_REQUEST_BODY_NAME,
                 Example().value(errorExample(CommonErrorCode.INVALID_REQUEST_BODY)),
+            ).addExamples(
+                CommonOpenApiExample.NOT_GROUP_MEMBER_NAME,
+                Example().value(errorExample(GroupErrorCode.NOT_GROUP_MEMBER)),
+            ).addExamples(
+                CommonOpenApiExample.NOT_MEETING_PARTICIPANT_NAME,
+                Example().value(errorExample(MeetingErrorCode.NOT_MEETING_PARTICIPANT)),
+            ).addExamples(
+                CommonOpenApiExample.NOT_MEETING_OWNER_NAME,
+                Example().value(errorExample(MeetingErrorCode.NOT_MEETING_OWNER)),
             ).addResponses(
                 CommonOpenApiResponse.INVALID_REQUEST_NAME,
                 commonErrorResponseWithExamples(
@@ -159,7 +171,7 @@ class OpenApiConfig {
             )
 
     private fun errorExample(
-        errorCode: CommonErrorCode,
+        errorCode: ErrorCode,
         fieldErrors: List<Map<String, String>> = emptyList(),
     ): Map<String, Any> =
         mapOf(

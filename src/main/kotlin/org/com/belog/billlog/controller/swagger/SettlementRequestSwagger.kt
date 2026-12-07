@@ -12,6 +12,7 @@ import jakarta.validation.constraints.Max
 import jakarta.validation.constraints.Min
 import org.com.belog.billlog.controller.dto.response.SettlementRequestListResponse
 import org.com.belog.global.annotation.LoginUserId
+import org.com.belog.global.openapi.CommonOpenApiExample
 import org.com.belog.global.openapi.CommonOpenApiResponse
 import org.com.belog.global.response.CommonResponse
 import org.springframework.http.MediaType
@@ -51,7 +52,9 @@ interface SettlementRequestSwagger {
                     Content(
                         mediaType = MediaType.APPLICATION_JSON_VALUE,
                         schema = Schema(implementation = CommonResponse::class),
-                        examples = [ExampleObject(value = NOT_GROUP_MEMBER_EXAMPLE)],
+                        examples = [
+                            ExampleObject(name = "그룹 멤버가 아님", ref = CommonOpenApiExample.NOT_GROUP_MEMBER),
+                        ],
                     ),
                 ],
             ),
@@ -210,9 +213,6 @@ interface SettlementRequestSwagger {
 
 private const val GET_SETTLEMENT_REQUESTS_SUCCESS_EXAMPLE =
     """{"code":"BILL_LOG-S004","message":"정산 현황을 조회했습니다.","data":{"items":[{"settlementRequestId":101,"currency":"KRW","amount":7500,"sender":{"meetingParticipantId":32,"nickname":"바비","profileImageUrl":"https://example.com/profile.webp","isMe":false},"receiver":{"meetingParticipantId":31,"nickname":"정바미","profileImageUrl":null,"isMe":true,"bankAccount":{"bankCode":"KAKAO_BANK","bankName":"카카오뱅크","accountNumber":"3333012345678"}},"status":"PENDING","action":"SEND_REMINDER"},{"settlementRequestId":90,"currency":"USD","amount":12.50,"sender":{"meetingParticipantId":33,"nickname":"아랑","profileImageUrl":null,"isMe":false},"receiver":{"meetingParticipantId":32,"nickname":"바비","profileImageUrl":"https://example.com/profile.webp","isMe":false,"bankAccount":null},"status":"COMPLETED","action":"NONE"}],"nextCursor":null,"hasNext":false}}"""
-
-private const val NOT_GROUP_MEMBER_EXAMPLE =
-    """{"code":"GROUP-E013","message":"그룹 멤버만 접근할 수 있습니다.","data":{"fieldErrors":[],"timestamp":"2026-09-30T00:00:00Z"}}"""
 
 private const val MEETING_NOT_FOUND_EXAMPLE =
     """{"code":"MEETING-E010","message":"만남을 찾을 수 없습니다.","data":{"fieldErrors":[],"timestamp":"2026-09-30T00:00:00Z"}}"""
