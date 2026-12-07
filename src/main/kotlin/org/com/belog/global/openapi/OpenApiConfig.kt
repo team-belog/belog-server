@@ -11,7 +11,12 @@ import io.swagger.v3.oas.models.responses.ApiResponse
 import io.swagger.v3.oas.models.responses.ApiResponses
 import io.swagger.v3.oas.models.security.SecurityRequirement
 import io.swagger.v3.oas.models.security.SecurityScheme
+import org.com.belog.billlog.code.BillLogErrorCode
 import org.com.belog.global.response.code.CommonErrorCode
+import org.com.belog.global.response.code.ErrorCode
+import org.com.belog.group.code.GroupErrorCode
+import org.com.belog.meeting.code.MeetingErrorCode
+import org.com.belog.user.code.UserErrorCode
 import org.springdoc.core.customizers.OpenApiCustomizer
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
@@ -70,6 +75,33 @@ class OpenApiConfig {
             ).addExamples(
                 CommonOpenApiExample.INVALID_REQUEST_BODY_NAME,
                 Example().value(errorExample(CommonErrorCode.INVALID_REQUEST_BODY)),
+            ).addExamples(
+                CommonOpenApiExample.NOT_GROUP_MEMBER_NAME,
+                Example().value(errorExample(GroupErrorCode.NOT_GROUP_MEMBER)),
+            ).addExamples(
+                CommonOpenApiExample.NOT_MEETING_PARTICIPANT_NAME,
+                Example().value(errorExample(MeetingErrorCode.NOT_MEETING_PARTICIPANT)),
+            ).addExamples(
+                CommonOpenApiExample.NOT_MEETING_OWNER_NAME,
+                Example().value(errorExample(MeetingErrorCode.NOT_MEETING_OWNER)),
+            ).addExamples(
+                CommonOpenApiExample.MEETING_NOT_FOUND_NAME,
+                Example().value(errorExample(MeetingErrorCode.MEETING_NOT_FOUND)),
+            ).addExamples(
+                CommonOpenApiExample.USER_NOT_FOUND_NAME,
+                Example().value(errorExample(UserErrorCode.USER_NOT_FOUND)),
+            ).addExamples(
+                CommonOpenApiExample.GROUP_NOT_FOUND_NAME,
+                Example().value(errorExample(GroupErrorCode.GROUP_NOT_FOUND)),
+            ).addExamples(
+                CommonOpenApiExample.GROUP_ONBOARDING_REQUIRED_NAME,
+                Example().value(errorExample(GroupErrorCode.ONBOARDING_REQUIRED)),
+            ).addExamples(
+                CommonOpenApiExample.PAST_MEETING_DATE_SELECTION_NAME,
+                Example().value(errorExample(MeetingErrorCode.PAST_MEETING_DATE_SELECTION)),
+            ).addExamples(
+                CommonOpenApiExample.UNSETTLED_SETTLEMENT_REQUEST_EXISTS_NAME,
+                Example().value(errorExample(BillLogErrorCode.UNSETTLED_SETTLEMENT_REQUEST_EXISTS)),
             ).addResponses(
                 CommonOpenApiResponse.INVALID_REQUEST_NAME,
                 commonErrorResponseWithExamples(
@@ -159,7 +191,7 @@ class OpenApiConfig {
             )
 
     private fun errorExample(
-        errorCode: CommonErrorCode,
+        errorCode: ErrorCode,
         fieldErrors: List<Map<String, String>> = emptyList(),
     ): Map<String, Any> =
         mapOf(

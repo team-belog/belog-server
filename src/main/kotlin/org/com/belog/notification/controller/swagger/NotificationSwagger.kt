@@ -53,7 +53,9 @@ interface NotificationSwagger {
                     Content(
                         mediaType = MediaType.APPLICATION_JSON_VALUE,
                         schema = Schema(implementation = CommonResponse::class),
-                        examples = [ExampleObject(value = USER_NOT_FOUND_EXAMPLE)],
+                        examples = [
+                            ExampleObject(name = "사용자 없음", ref = CommonOpenApiExample.USER_NOT_FOUND),
+                        ],
                     ),
                 ],
             ),
@@ -91,7 +93,9 @@ interface NotificationSwagger {
                     Content(
                         mediaType = MediaType.APPLICATION_JSON_VALUE,
                         schema = Schema(implementation = CommonResponse::class),
-                        examples = [ExampleObject(value = USER_NOT_FOUND_EXAMPLE)],
+                        examples = [
+                            ExampleObject(name = "사용자 없음", ref = CommonOpenApiExample.USER_NOT_FOUND),
+                        ],
                     ),
                 ],
             ),
@@ -224,7 +228,9 @@ interface NotificationSwagger {
                     Content(
                         mediaType = MediaType.APPLICATION_JSON_VALUE,
                         schema = Schema(implementation = CommonResponse::class),
-                        examples = [ExampleObject(value = USER_NOT_FOUND_EXAMPLE)],
+                        examples = [
+                            ExampleObject(name = "사용자 없음", ref = CommonOpenApiExample.USER_NOT_FOUND),
+                        ],
                     ),
                 ],
             ),
@@ -288,8 +294,6 @@ interface NotificationSwagger {
             """{"code":"NOTIFICATION-S002","message":"푸시 알림 수신 설정을 조회했습니다.","data":{"pushNotificationEnabled":true}}"""
         private const val UPDATE_PUSH_NOTIFICATION_SETTING_REQUEST_EXAMPLE =
             """{"pushNotificationEnabled":false}"""
-        private const val USER_NOT_FOUND_EXAMPLE =
-            """{"code":"USER-E001","message":"사용자를 찾을 수 없습니다.","data":null}"""
         private const val NOTIFICATION_LIST_SUCCESS_EXAMPLE =
             """{"code":"NOTIFICATION-S001","message":"알림 목록을 조회했습니다.","data":{"items":[{"notificationId":101,"type":"SETTLEMENT_REQUESTED","message":"피놀 님이 정산을 요청했어요","target":{"type":"BILL_LOG","id":7},"read":false,"createdAt":"2026-10-01T04:30:00Z"}],"nextCursor":101,"hasNext":true}}"""
         private const val NOTIFICATION_NOT_FOUND_EXAMPLE =

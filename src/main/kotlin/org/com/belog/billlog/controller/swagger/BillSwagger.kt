@@ -56,7 +56,9 @@ interface BillSwagger {
                     Content(
                         mediaType = MediaType.APPLICATION_JSON_VALUE,
                         schema = Schema(implementation = CommonResponse::class),
-                        examples = [ExampleObject(value = NOT_GROUP_MEMBER_EXAMPLE)],
+                        examples = [
+                            ExampleObject(name = "그룹 멤버가 아님", ref = CommonOpenApiExample.NOT_GROUP_MEMBER),
+                        ],
                     ),
                 ],
             ),
@@ -67,7 +69,9 @@ interface BillSwagger {
                     Content(
                         mediaType = MediaType.APPLICATION_JSON_VALUE,
                         schema = Schema(implementation = CommonResponse::class),
-                        examples = [ExampleObject(value = MEETING_NOT_FOUND_EXAMPLE)],
+                        examples = [
+                            ExampleObject(name = "만남 없음", ref = CommonOpenApiExample.MEETING_NOT_FOUND),
+                        ],
                     ),
                 ],
             ),
@@ -129,7 +133,9 @@ interface BillSwagger {
                     Content(
                         mediaType = MediaType.APPLICATION_JSON_VALUE,
                         schema = Schema(implementation = CommonResponse::class),
-                        examples = [ExampleObject(value = NOT_GROUP_MEMBER_EXAMPLE)],
+                        examples = [
+                            ExampleObject(name = "그룹 멤버가 아님", ref = CommonOpenApiExample.NOT_GROUP_MEMBER),
+                        ],
                     ),
                 ],
             ),
@@ -217,8 +223,8 @@ interface BillSwagger {
                         mediaType = MediaType.APPLICATION_JSON_VALUE,
                         schema = Schema(implementation = CommonResponse::class),
                         examples = [
-                            ExampleObject(name = "그룹 멤버가 아님", value = NOT_GROUP_MEMBER_EXAMPLE),
-                            ExampleObject(name = "만남 참여자가 아님", value = NOT_MEETING_PARTICIPANT_EXAMPLE),
+                            ExampleObject(name = "그룹 멤버가 아님", ref = CommonOpenApiExample.NOT_GROUP_MEMBER),
+                            ExampleObject(name = "만남 참여자가 아님", ref = CommonOpenApiExample.NOT_MEETING_PARTICIPANT),
                         ],
                     ),
                 ],
@@ -230,7 +236,9 @@ interface BillSwagger {
                     Content(
                         mediaType = MediaType.APPLICATION_JSON_VALUE,
                         schema = Schema(implementation = CommonResponse::class),
-                        examples = [ExampleObject(value = MEETING_NOT_FOUND_EXAMPLE)],
+                        examples = [
+                            ExampleObject(name = "만남 없음", ref = CommonOpenApiExample.MEETING_NOT_FOUND),
+                        ],
                     ),
                 ],
             ),
@@ -285,15 +293,6 @@ private const val SHARE_TOTAL_MISMATCH_EXAMPLE =
 
 private const val INVALID_PAYER_EXAMPLE =
     """{"code":"BILL_LOG-E008","message":"결제자는 해당 만남의 참여자여야 합니다.","data":{"fieldErrors":[],"timestamp":"2026-09-23T00:00:00Z"}}"""
-
-private const val NOT_GROUP_MEMBER_EXAMPLE =
-    """{"code":"GROUP-E013","message":"그룹 멤버만 접근할 수 있습니다.","data":{"fieldErrors":[],"timestamp":"2026-09-23T00:00:00Z"}}"""
-
-private const val NOT_MEETING_PARTICIPANT_EXAMPLE =
-    """{"code":"MEETING-E011","message":"해당 만남의 참여자가 아닙니다.","data":{"fieldErrors":[],"timestamp":"2026-09-22T00:00:00Z"}}"""
-
-private const val MEETING_NOT_FOUND_EXAMPLE =
-    """{"code":"MEETING-E010","message":"만남을 찾을 수 없습니다.","data":{"fieldErrors":[],"timestamp":"2026-09-23T00:00:00Z"}}"""
 
 private const val BILL_NOT_FOUND_EXAMPLE =
     """{"code":"BILL_LOG-E011","message":"결제 내역을 찾을 수 없습니다.","data":{"fieldErrors":[],"timestamp":"2026-09-23T00:00:00Z"}}"""
