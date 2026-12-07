@@ -949,6 +949,89 @@
         "sortOrder": "Descending",
         "dedupStrategy": "none"
       }
+    },
+    {
+      "type": "timeseries",
+      "title": "4xx 오류 코드별 건수 (5분 합계)",
+      "id": 24,
+      "datasource": {
+        "type": "loki",
+        "uid": "${loki_uid}"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 71,
+        "w": 24,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "${loki_uid}"
+          },
+          "expr": "sum by (error_code) (count_over_time({service_name=\"belog\", env=\"$env\"} | json | __error__=\"\" | log_level=\"WARN\" | http_status=~\"4[0-9][0-9]\" | error_code!=\"\" | keep error_code [5m]))",
+          "legendFormat": "{{error_code}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "min": 0,
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "description": "애플리케이션이 기록한 4xx 응답 로그를 오류 코드별로 집계합니다."
+    },
+    {
+      "type": "logs",
+      "title": "최근 4xx 오류 로그",
+      "id": 25,
+      "datasource": {
+        "type": "loki",
+        "uid": "${loki_uid}"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 79,
+        "w": 24,
+        "h": 12
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "${loki_uid}"
+          },
+          "expr": "{service_name=\"belog\", env=\"$env\"} | json | __error__=\"\" | log_level=\"WARN\" | http_status=~\"4[0-9][0-9]\" | error_code!=\"\" | line_format \"{{.http_status}} {{.http_method}} {{.http_path}} {{.error_code}}\""
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {
+        "showTime": true,
+        "wrapLogMessage": true,
+        "prettifyLogMessage": false,
+        "enableLogDetails": true,
+        "sortOrder": "Descending",
+        "dedupStrategy": "none"
+      },
+      "description": "HTTP 상태, 메서드, 라우트와 오류 코드를 최신순으로 표시합니다. 요청 검증에 실패한 필드 이름은 로그 상세에서 확인할 수 있습니다."
     }
   ]
 }
