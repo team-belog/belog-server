@@ -30,7 +30,7 @@ BELOG는 모임 일정 조율과 장소 계획, 정산, 사진과 회고를 지�
 | [그룹](group.md) | [group](../src/main/kotlin/org/com/belog/group) | [group](../src/test/kotlin/org/com/belog/group) |
 | [모임](meeting.md) | [meeting](../src/main/kotlin/org/com/belog/meeting) | [meeting](../src/test/kotlin/org/com/belog/meeting) |
 | [홈](home.md) | [home](../src/main/kotlin/org/com/belog/home) | [home](../src/test/kotlin/org/com/belog/home) |
-| Pre-log | [prelog](../src/main/kotlin/org/com/belog/prelog) | [prelog](../src/test/kotlin/org/com/belog/prelog) |
-| Bill-log | [billlog](../src/main/kotlin/org/com/belog/billlog) | [billlog](../src/test/kotlin/org/com/belog/billlog) |
-| Post-log | [postlog](../src/main/kotlin/org/com/belog/postlog) | [postlog](../src/test/kotlin/org/com/belog/postlog) |
-| 알림 | [notification](../src/main/kotlin/org/com/belog/notification) | [notification](../src/test/kotlin/org/com/belog/notification) |
+| [Pre-log](prelog.md) | [prelog](../src/main/kotlin/org/com/belog/prelog) | [prelog](../src/test/kotlin/org/com/belog/prelog) |
+| [Bill-log](billlog.md) | [billlog](../src/main/kotlin/org/com/belog/billlog) | [billlog](../src/test/kotlin/org/com/belog/billlog) |
+| [Post-log](postlog.md) | [postlog](../src/main/kotlin/org/com/belog/postlog) | [postlog](../src/test/kotlin/org/com/belog/postlog) |
+| [알림](notification.md) | [notification](../src/main/kotlin/org/com/belog/notification) | [notification](../src/test/kotlin/org/com/belog/notification) |
