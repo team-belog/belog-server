@@ -1,0 +1,20 @@
+# 모임
+
+모임 기능은 [그룹](group.md) 안에서 일정을 확정하고 참여자를 관리하는 흐름을 담당합니다. 코드와 API에서는 `Meeting`을 사용합니다.
+
+## API 진입점
+
+[MeetingController](../src/main/kotlin/org/com/belog/meeting/controller/MeetingController.kt)는 그룹에서의 모임 생성과 개별 모임 조회·수정·삭제·종료, 참여자 관리를 처리합니다. [MeetingScheduleController](../src/main/kotlin/org/com/belog/meeting/controller/MeetingScheduleController.kt)는 `/api/v1/meetings/{meetingId}` 아래에서 날짜 조율 조회·응답·리마인드·확정을 처리합니다.
+
+## 핵심 동작
+
+- [MeetingService](../src/main/kotlin/org/com/belog/meeting/service/MeetingService.kt)는 일정이 정해진 모임을 `CONFIRMED`, 후보 일정을 제시하는 모임을 `SCHEDULING`으로 생성합니다. 처음 만든 사용자는 참여자에 포함되며, 현재 방장과 최초 생성자는 별도로 관리합니다.
+- [MeetingDatePollService](../src/main/kotlin/org/com/belog/meeting/service/MeetingDatePollService.kt)에서 최초 생성자를 제외한 참여자는 조율 중 한 번 응답할 수 있습니다. 선택 가능한 후보가 없으면 빈 목록으로 응답할 수 있으며, 중복 후보와 다른 모임의 후보를 거절합니다. 모임 방장이 후보를 확정하며, 이미 확정한 같은 일정을 반복 요청하면 상태 변경과 알림을 생략합니다.
+- 참여자 목록은 활성 그룹 멤버가 조회할 수 있습니다. 참여자 변경은 종료 전 모임 방장에게 허용되며, 최초 생성자와 Bill-log에 기록이 있는 참여자는 제외할 수 없습니다. 참여자 권한 자체가 필요한 기능은 [MeetingAccessChecker](../src/main/kotlin/org/com/belog/meeting/service/MeetingAccessChecker.kt)를 확인합니다. 참여자 관리 구현은 [MeetingMemberService](../src/main/kotlin/org/com/belog/meeting/service/MeetingMemberService.kt)에 있습니다.
+- 모임 수정·삭제는 모임 방장에게 허용됩니다. 삭제 전 미정산을 확인합니다. [MeetingEndService](../src/main/kotlin/org/com/belog/meeting/service/MeetingEndService.kt)에서 모임 종료는 이미 시작된 모임의 방장에게 허용되며, 계획·결제·사진 기록이 모두 있어야 합니다. 종료 여부는 `endedAt`으로 관리합니다.
+
+## 검증 경로
+
+- [MeetingServiceTest](../src/test/kotlin/org/com/belog/meeting/service/MeetingServiceTest.kt)와 [MeetingMemberServiceTest](../src/test/kotlin/org/com/belog/meeting/service/MeetingMemberServiceTest.kt)에서 일정과 참여자 변경의 권한과 제한을 확인합니다.
+- [MeetingDatePollServiceConcurrencyTest](../src/test/kotlin/org/com/belog/meeting/service/MeetingDatePollServiceConcurrencyTest.kt)와 [MeetingDateConfirmationConcurrencyTest](../src/test/kotlin/org/com/belog/meeting/service/MeetingDateConfirmationConcurrencyTest.kt)에서 중복 응답과 서로 다른 후보의 동시 확정을 검증합니다.
+- [MeetingEndServiceTest](../src/test/kotlin/org/com/belog/meeting/service/MeetingEndServiceTest.kt)에서 권한, 시작 시점, 기록 유무에 따른 종료 조건을 확인합니다.

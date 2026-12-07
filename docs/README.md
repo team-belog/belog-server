@@ -25,11 +25,11 @@ BELOG는 모임 일정 조율과 장소 계획, 정산, 사진과 회고를 지�
 
 | 기능 | 구현 | 테스트 |
 | --- | --- | --- |
-| 인증 | [auth](../src/main/kotlin/org/com/belog/auth) | [auth](../src/test/kotlin/org/com/belog/auth) |
-| 사용자 | [user](../src/main/kotlin/org/com/belog/user) | [user](../src/test/kotlin/org/com/belog/user) |
-| 그룹 | [group](../src/main/kotlin/org/com/belog/group) | [group](../src/test/kotlin/org/com/belog/group) |
-| 모임 | [meeting](../src/main/kotlin/org/com/belog/meeting) | [meeting](../src/test/kotlin/org/com/belog/meeting) |
-| 홈 | [home](../src/main/kotlin/org/com/belog/home) | [home](../src/test/kotlin/org/com/belog/home) |
+| [인증](auth.md) | [auth](../src/main/kotlin/org/com/belog/auth) | [auth](../src/test/kotlin/org/com/belog/auth) |
+| [사용자](user.md) | [user](../src/main/kotlin/org/com/belog/user) | [user](../src/test/kotlin/org/com/belog/user) |
+| [그룹](group.md) | [group](../src/main/kotlin/org/com/belog/group) | [group](../src/test/kotlin/org/com/belog/group) |
+| [모임](meeting.md) | [meeting](../src/main/kotlin/org/com/belog/meeting) | [meeting](../src/test/kotlin/org/com/belog/meeting) |
+| [홈](home.md) | [home](../src/main/kotlin/org/com/belog/home) | [home](../src/test/kotlin/org/com/belog/home) |
 | Pre-log | [prelog](../src/main/kotlin/org/com/belog/prelog) | [prelog](../src/test/kotlin/org/com/belog/prelog) |
 | Bill-log | [billlog](../src/main/kotlin/org/com/belog/billlog) | [billlog](../src/test/kotlin/org/com/belog/billlog) |
 | Post-log | [postlog](../src/main/kotlin/org/com/belog/postlog) | [postlog](../src/test/kotlin/org/com/belog/postlog) |
