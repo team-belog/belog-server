@@ -7,6 +7,7 @@ import jakarta.validation.constraints.Digits
 import jakarta.validation.constraints.NotBlank
 import jakarta.validation.constraints.NotEmpty
 import jakarta.validation.constraints.Positive
+import jakarta.validation.constraints.PositiveOrZero
 import jakarta.validation.constraints.Size
 import org.com.belog.billlog.domain.Bill
 import org.com.belog.billlog.domain.BillAmount
@@ -111,11 +112,12 @@ data class BillItemRequest(
     )
     val name: String,
     @field:Schema(
-        description = "결제 항목 금액",
+        description = "결제 항목 금액. 서비스 메뉴 등 0원 항목을 허용합니다.",
         example = "4000",
+        minimum = "0",
         requiredMode = Schema.RequiredMode.REQUIRED,
     )
-    @field:Positive(message = "결제 항목 금액은 0보다 커야 합니다.")
+    @field:PositiveOrZero(message = "결제 항목 금액은 0원 이상이어야 합니다.")
     @field:Digits(
         integer = BillAmount.MAX_INTEGER_DIGITS,
         fraction = BillAmount.SCALE,
