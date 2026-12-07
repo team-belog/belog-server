@@ -35,7 +35,7 @@ private const val BILL_ITEM_NAME_MAX_LENGTH = 100
         ),
         CheckConstraint(
             name = "chk_bill_log_bill_items_amount",
-            constraint = "amount > 0",
+            constraint = "amount >= 0",
         ),
         CheckConstraint(
             name = "chk_bill_log_bill_items_order",
@@ -77,8 +77,8 @@ class BillItem protected constructor(
             require(normalizedName.length in NAME_MIN_LENGTH..NAME_MAX_LENGTH) {
                 "결제 항목명은 ${NAME_MIN_LENGTH}자 이상 ${NAME_MAX_LENGTH}자 이하여야 합니다."
             }
-            require(amount.signum() > 0) {
-                "결제 항목 금액은 0보다 커야 합니다."
+            require(amount.signum() >= 0) {
+                "결제 항목 금액은 0원 이상이어야 합니다."
             }
             require(bill.currency.supports(amount) && BillAmount.isStorable(amount)) {
                 "결제 항목 금액이 화폐 단위의 허용 범위를 벗어났습니다."
