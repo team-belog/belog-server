@@ -1,6 +1,5 @@
 .gradle
 build/
-/CLAUDE.md
 .DS_Store
 
 ### Environment variables and secrets ###

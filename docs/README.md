@@ -1,6 +1,6 @@
 # BELOG 백엔드 문서
 
-BELOG는 모임 일정 조율과 장소 계획, 정산, 사진과 회고를 지원하는 서비스다. `belog-server`는 Kotlin과 Java 21을 사용하는 Spring Boot 애플리케이션이다.
+BELOG는 모임 일정 조율과 장소 계획, 정산, 사진과 회고를 지원하는 서비스입니다. `belog-server`는 Kotlin과 Java 21을 사용하는 Spring Boot 애플리케이션입니다.
 
 ## 개발 시작점
 
