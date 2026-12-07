@@ -10,6 +10,7 @@ import org.com.belog.postlog.controller.dto.request.CreatePostLogTicketRequest
 import org.com.belog.postlog.controller.dto.request.PostLogPhotoUploadUrlsRequest
 import org.com.belog.postlog.controller.dto.request.RegisterPostLogPhotosRequest
 import org.com.belog.postlog.controller.dto.request.SavePostLogDraftRequest
+import org.com.belog.postlog.controller.dto.response.PostLogPhotoDetailResponse
 import org.com.belog.postlog.controller.dto.response.PostLogPhotoLikeResponse
 import org.com.belog.postlog.controller.dto.response.PostLogPhotoListResponse
 import org.com.belog.postlog.controller.dto.response.PostLogPhotoUploadUrlsResponse
@@ -177,6 +178,23 @@ class PostLogController(
                 CommonResponse.success(
                     PostLogSuccessCode.PHOTOS_REGISTERED,
                     RegisterPostLogPhotosResponse.from(photos),
+                ),
+            )
+    }
+
+    @GetMapping("/api/v1/post-log-photos/{photoId}")
+    override fun getPhoto(
+        @LoginUserId userId: Long,
+        @PathVariable photoId: Long,
+    ): ResponseEntity<CommonResponse<PostLogPhotoDetailResponse>> {
+        val result = photoService.getPhoto(photoId = photoId, userId = userId)
+
+        return ResponseEntity
+            .status(PostLogSuccessCode.PHOTO_RETRIEVED.status)
+            .body(
+                CommonResponse.success(
+                    PostLogSuccessCode.PHOTO_RETRIEVED,
+                    PostLogPhotoDetailResponse.from(result),
                 ),
             )
     }

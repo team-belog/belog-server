@@ -249,6 +249,74 @@ class PostLogPhotoServiceQueryTest {
     }
 
     @Test
+    fun `활성 그룹 멤버는 사진 상세와 본인의 좋아요 여부를 조회할 수 있다`() {
+        val context = saveMeetingContext()
+        val viewer = saveGroupMember(context.group, "viewer")
+        val otherMember = saveGroupMember(context.group, "other-member")
+        val capturedAt = "2026-09-28T12:30:00+05:30"
+        val photo = savePhoto(context, "detail.jpg", capturedAt)
+        val photoId = requireNotNull(photo.id)
+        photoLikeRepository.saveAllAndFlush(
+            listOf(
+                PostLogPhotoLike.create(photo, viewer),
+                PostLogPhotoLike.create(photo, otherMember),
+            ),
+        )
+        entityManager.clear()
+
+        val detail = photoService.getPhoto(photoId, requireNotNull(viewer.user.id))
+
+        assertEquals(photoId, detail.photoId)
+        assertEquals("https://storage.example/${photo.objectKey}", detail.photoUrl)
+        assertEquals(OffsetDateTime.parse(capturedAt), detail.capturedAt)
+        assertEquals(2L, detail.likeCount)
+        assertTrue(detail.likedByMe)
+        assertFalse(photoService.getPhoto(photoId, context.userId).likedByMe)
+    }
+
+    @Test
+    fun `그룹 멤버가 아닌 사용자는 사진 상세를 조회할 수 없다`() {
+        val context = saveMeetingContext()
+        val photo = savePhoto(context, "detail.jpg", "2026-09-28T12:00:00+09:00")
+        val outsider = saveCompletedUser("outsider")
+
+        val exception =
+            assertFailsWith<BusinessException> {
+                photoService.getPhoto(requireNotNull(photo.id), requireNotNull(outsider.id))
+            }
+
+        assertEquals(GroupErrorCode.NOT_GROUP_MEMBER, exception.errorCode)
+    }
+
+    @Test
+    fun `존재하지 않는 사진의 상세를 조회하면 사진 없음 오류를 반환한다`() {
+        val context = saveMeetingContext()
+
+        val exception =
+            assertFailsWith<BusinessException> {
+                photoService.getPhoto(Long.MAX_VALUE, context.userId)
+            }
+
+        assertEquals(PostLogErrorCode.POST_LOG_PHOTO_NOT_FOUND, exception.errorCode)
+    }
+
+    @Test
+    fun `삭제된 만남의 사진 상세를 조회하면 사진 없음 오류를 반환한다`() {
+        val context = saveMeetingContext()
+        val photo = savePhoto(context, "detail.jpg", "2026-09-28T12:00:00+09:00")
+        context.meeting.delete(Instant.parse("2026-09-29T00:00:00Z"))
+        entityManager.flush()
+        entityManager.clear()
+
+        val exception =
+            assertFailsWith<BusinessException> {
+                photoService.getPhoto(requireNotNull(photo.id), context.userId)
+            }
+
+        assertEquals(PostLogErrorCode.POST_LOG_PHOTO_NOT_FOUND, exception.errorCode)
+    }
+
+    @Test
     fun `그룹 멤버가 아닌 사용자는 사진을 조회할 수 없다`() {
         val context = saveMeetingContext()
         val outsider = saveCompletedUser("outsider")

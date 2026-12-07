@@ -22,6 +22,7 @@ import org.com.belog.postlog.service.command.PostLogPhotoRegistrationTarget
 import org.com.belog.postlog.service.command.PostLogPhotoUploadTarget
 import org.com.belog.postlog.service.command.ValidatedPostLogPhotoRegistrationTarget
 import org.com.belog.postlog.service.result.PostLogPhotoDayResult
+import org.com.belog.postlog.service.result.PostLogPhotoDetailResult
 import org.com.belog.postlog.service.result.PostLogPhotoListItemResult
 import org.com.belog.postlog.service.result.PostLogPhotoListResult
 import org.com.belog.postlog.service.result.PostLogPhotoUploadResult
@@ -122,6 +123,26 @@ class PostLogPhotoService(
                     },
             nextCursor = pagePhotos.lastOrNull()?.takeIf { hasNext }?.let(::encodeCursor),
             hasNext = hasNext,
+        )
+    }
+
+    @Transactional(readOnly = true)
+    fun getPhoto(
+        photoId: Long,
+        userId: Long,
+    ): PostLogPhotoDetailResult {
+        val photo =
+            photoRepository.findActiveById(photoId)
+                ?: throw BusinessException(PostLogErrorCode.POST_LOG_PHOTO_NOT_FOUND)
+        val groupMember = groupMemberFinder.findActiveMember(photo.meeting.group, userId)
+        val groupMemberId = checkNotNull(groupMember.id) { "로그인 사용자의 그룹 멤버 ID가 없습니다." }
+
+        return PostLogPhotoDetailResult(
+            photoId = photoId,
+            photoUrl = objectReadUrlProvider.generateReadUrl(photo.objectKey),
+            capturedAt = photo.capturedAtWithOffset(),
+            likeCount = photoLikeRepository.countByPhotoId(photoId),
+            likedByMe = photoLikeRepository.findLikedPhotoIds(listOf(photoId), groupMemberId).isNotEmpty(),
         )
     }
 
