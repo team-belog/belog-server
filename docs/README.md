@@ -1,0 +1,36 @@
+# BELOG 백엔드 문서
+
+BELOG는 모임 일정 조율과 장소 계획, 정산, 사진과 회고를 지원하는 서비스다. `belog-server`는 Kotlin과 Java 21을 사용하는 Spring Boot 애플리케이션이다.
+
+## 개발 시작점
+
+- [저장소 작업 지침](../AGENTS.md)
+- [구현 및 테스트 규칙](development.md)
+- [의존성과 Gradle 태스크](../build.gradle)
+- [애플리케이션 설정](../src/main/resources/application.yaml)과 [환경 변수 예시](../.env.example)
+- [CI 워크플로](../.github/workflows/ci.yml)
+
+## 공통 코드
+
+| 영역 | 위치 |
+| --- | --- |
+| 애플리케이션 시작 | [BelogApplication.kt](../src/main/kotlin/org/com/belog/BelogApplication.kt) |
+| Spring 공통 설정 | [global/config](../src/main/kotlin/org/com/belog/global/config) |
+| 인증·인가 설정 | [SecurityConfig.kt](../src/main/kotlin/org/com/belog/auth/config/SecurityConfig.kt) |
+| API 명세 | [global/openapi](../src/main/kotlin/org/com/belog/global/openapi) |
+| 공통 응답과 오류 처리 | [global/response](../src/main/kotlin/org/com/belog/global/response), [GlobalExceptionHandler.kt](../src/main/kotlin/org/com/belog/global/error/GlobalExceptionHandler.kt) |
+| 데이터베이스 스키마 변경 | [Flyway 마이그레이션](../src/main/resources/db/migration) |
+
+## 기능별 코드와 테스트
+
+| 기능 | 구현 | 테스트 |
+| --- | --- | --- |
+| 인증 | [auth](../src/main/kotlin/org/com/belog/auth) | [auth](../src/test/kotlin/org/com/belog/auth) |
+| 사용자 | [user](../src/main/kotlin/org/com/belog/user) | [user](../src/test/kotlin/org/com/belog/user) |
+| 그룹 | [group](../src/main/kotlin/org/com/belog/group) | [group](../src/test/kotlin/org/com/belog/group) |
+| 모임 | [meeting](../src/main/kotlin/org/com/belog/meeting) | [meeting](../src/test/kotlin/org/com/belog/meeting) |
+| 홈 | [home](../src/main/kotlin/org/com/belog/home) | [home](../src/test/kotlin/org/com/belog/home) |
+| Pre-log | [prelog](../src/main/kotlin/org/com/belog/prelog) | [prelog](../src/test/kotlin/org/com/belog/prelog) |
+| Bill-log | [billlog](../src/main/kotlin/org/com/belog/billlog) | [billlog](../src/test/kotlin/org/com/belog/billlog) |
+| Post-log | [postlog](../src/main/kotlin/org/com/belog/postlog) | [postlog](../src/test/kotlin/org/com/belog/postlog) |
+| 알림 | [notification](../src/main/kotlin/org/com/belog/notification) | [notification](../src/test/kotlin/org/com/belog/notification) |
