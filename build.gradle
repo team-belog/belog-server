@@ -67,3 +67,26 @@ allOpen {
 tasks.named('test') {
     useJUnitPlatform()
 }
+
+tasks.register('resolveCiDependencies') {
+    group = 'build setup'
+    description = 'Downloads the dependencies used by PR validation.'
+
+    def ciDependencies = files(
+        configurations.compileClasspath,
+        configurations.runtimeClasspath,
+        configurations.testCompileClasspath,
+        configurations.testRuntimeClasspath,
+        configurations.kotlinBuildToolsApiClasspath,
+        configurations.kotlinCompilerClasspath,
+        configurations.kotlinCompilerPluginClasspathMain,
+        configurations.kotlinCompilerPluginClasspathTest,
+        configurations.ktlint,
+        configurations.ktlintReporter,
+        configurations.ktlintRuleset
+    )
+
+    doLast {
+        logger.lifecycle("Resolved ${ciDependencies.files.size()} files for PR validation.")
+    }
+}
