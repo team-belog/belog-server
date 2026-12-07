@@ -379,7 +379,7 @@ interface MeetingScheduleSwagger {
                             ExampleObject(name = "요청값 검증 실패", ref = CommonOpenApiExample.INVALID_INPUT),
                             ExampleObject(name = "일정 조율 방식이 아님", value = NOT_DATE_POLL_MEETING_EXAMPLE),
                             ExampleObject(name = "유효하지 않은 후보 일정", value = INVALID_AVAILABLE_DATE_EXAMPLE),
-                            ExampleObject(name = "과거 후보 일정", value = PAST_MEETING_DATE_SELECTION_EXAMPLE),
+                            ExampleObject(name = "과거 후보 일정", ref = CommonOpenApiExample.PAST_MEETING_DATE_SELECTION),
                         ],
                     ),
                 ],
@@ -455,9 +455,6 @@ private const val MEETING_DATE_CONFIRMED_EXAMPLE =
 
 private const val MEETING_DATE_NOT_SCHEDULING_EXAMPLE =
     """{"code":"MEETING-E020","message":"일정 조율 중인 만남만 확정할 수 있습니다.","data":{"fieldErrors":[],"timestamp":"2026-09-22T00:00:00Z"}}"""
-
-private const val PAST_MEETING_DATE_SELECTION_EXAMPLE =
-    """{"code":"MEETING-E022","message":"과거 날짜를 만남 일정으로 지정할 수 없습니다.","data":{"fieldErrors":[],"timestamp":"2026-09-22T00:00:00Z"}}"""
 
 private const val NOT_DATE_POLL_MEETING_EXAMPLE =
     """{"code":"MEETING-E012","message":"일정 조율 방식의 만남이 아닙니다.","data":{"fieldErrors":[],"timestamp":"2026-09-22T00:00:00Z"}}"""

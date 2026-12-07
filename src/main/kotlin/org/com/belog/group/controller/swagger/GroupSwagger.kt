@@ -243,7 +243,9 @@ interface GroupSwagger {
                     Content(
                         mediaType = MediaType.APPLICATION_JSON_VALUE,
                         schema = Schema(implementation = CommonResponse::class),
-                        examples = [ExampleObject(value = UNSETTLED_SETTLEMENT_REQUEST_EXISTS_EXAMPLE)],
+                        examples = [
+                            ExampleObject(name = "완료되지 않은 정산 요청 존재", ref = CommonOpenApiExample.UNSETTLED_SETTLEMENT_REQUEST_EXISTS),
+                        ],
                     ),
                 ],
             ),
@@ -496,7 +498,9 @@ interface GroupSwagger {
                     Content(
                         mediaType = MediaType.APPLICATION_JSON_VALUE,
                         schema = Schema(implementation = CommonResponse::class),
-                        examples = [ExampleObject(value = ONBOARDING_REQUIRED_EXAMPLE)],
+                        examples = [
+                            ExampleObject(name = "온보딩 미완료", ref = CommonOpenApiExample.GROUP_ONBOARDING_REQUIRED),
+                        ],
                     ),
                 ],
             ),
@@ -675,7 +679,9 @@ interface GroupSwagger {
                     Content(
                         mediaType = MediaType.APPLICATION_JSON_VALUE,
                         schema = Schema(implementation = CommonResponse::class),
-                        examples = [ExampleObject(value = ONBOARDING_REQUIRED_EXAMPLE)],
+                        examples = [
+                            ExampleObject(name = "온보딩 미완료", ref = CommonOpenApiExample.GROUP_ONBOARDING_REQUIRED),
+                        ],
                     ),
                 ],
             ),
@@ -764,9 +770,6 @@ private const val UNSUPPORTED_COVER_IMAGE_TYPE_EXAMPLE =
 private const val INVALID_COVER_IMAGE_SIZE_EXAMPLE =
     """{"code":"GROUP-E005","message":"그룹 커버 이미지는 5MB 이하여야 합니다.","data":{"fieldErrors":[],"timestamp":"2026-09-17T00:00:00Z"}}"""
 
-private const val ONBOARDING_REQUIRED_EXAMPLE =
-    """{"code":"GROUP-E001","message":"온보딩을 완료한 사용자만 그룹 기능을 이용할 수 있습니다.","data":{"fieldErrors":[],"timestamp":"2026-09-15T00:00:00Z"}}"""
-
 private const val INVITE_CODE_ISSUANCE_FAILED_EXAMPLE =
     """{"code":"GROUP-E002","message":"초대 코드를 발급할 수 없습니다. 잠시 후 다시 시도해 주세요.","data":{"fieldErrors":[],"timestamp":"2026-09-15T00:00:00Z"}}"""
 
@@ -787,9 +790,6 @@ private const val GROUP_OWNER_REQUIRED_EXAMPLE =
 
 private const val GROUP_DELETE_OWNER_REQUIRED_EXAMPLE =
     """{"code":"GROUP-E015","message":"그룹 OWNER만 그룹을 삭제할 수 있습니다.","data":{"fieldErrors":[],"timestamp":"2026-09-20T00:00:00Z"}}"""
-
-private const val UNSETTLED_SETTLEMENT_REQUEST_EXISTS_EXAMPLE =
-    """{"code":"BILL_LOG-E023","message":"아직 정산이 완료되지 않았어요","data":{"fieldErrors":[],"timestamp":"2026-09-20T00:00:00Z"}}"""
 
 private const val GET_GROUP_SUCCESS_EXAMPLE =
     """{"code":"GROUP-S005","message":"그룹을 조회했습니다.","data":{"groupId":1,"name":"피놀리와 기니휘기","coverImageUrl":"https://belog-storage.s3.ap-northeast-2.amazonaws.com/group-covers/15/image.webp?...","inviteCode":"QCRJNN","memberCount":15,"canEditCoverImage":true,"canDeleteGroup":true,"schedulingMeetings":[{"meetingId":10,"name":"1박 2일 광주 여행","participants":[{"nickname":"이정원","isMeetingOwner":true},{"nickname":"정다빈","isMeetingOwner":false},{"nickname":"김성연","isMeetingOwner":false}],"participantCount":3,"isMeetingOwner":true,"hasResponded":true}],"activeMeetings":[{"meetingId":11,"name":"여름 부산 여행","participants":[{"nickname":"정다빈","isMeetingOwner":true},{"nickname":"이정원","isMeetingOwner":false}],"participantCount":2,"isMeetingOwner":false}]}}"""

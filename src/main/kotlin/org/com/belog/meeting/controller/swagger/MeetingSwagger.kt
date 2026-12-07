@@ -167,7 +167,7 @@ interface MeetingSwagger {
                             ExampleObject(name = "요청값 검증 실패", ref = CommonOpenApiExample.INVALID_INPUT),
                             ExampleObject(name = "잘못된 일정 범위", value = INVALID_MEETING_DATE_RANGE_EXAMPLE),
                             ExampleObject(name = "확정 일정 누락", value = MEETING_DATE_REQUIRED_EXAMPLE),
-                            ExampleObject(name = "과거 일정", value = PAST_MEETING_DATE_SELECTION_EXAMPLE),
+                            ExampleObject(name = "과거 일정", ref = CommonOpenApiExample.PAST_MEETING_DATE_SELECTION),
                         ],
                     ),
                 ],
@@ -285,7 +285,9 @@ interface MeetingSwagger {
                     Content(
                         mediaType = MediaType.APPLICATION_JSON_VALUE,
                         schema = Schema(implementation = CommonResponse::class),
-                        examples = [ExampleObject(value = UNSETTLED_SETTLEMENT_REQUEST_EXISTS_EXAMPLE)],
+                        examples = [
+                            ExampleObject(name = "완료되지 않은 정산 요청 존재", ref = CommonOpenApiExample.UNSETTLED_SETTLEMENT_REQUEST_EXISTS),
+                        ],
                     ),
                 ],
             ),
@@ -723,17 +725,11 @@ private const val INVALID_MEETING_DATE_RANGE_EXAMPLE =
 private const val DUPLICATE_CANDIDATE_DATE_RANGE_EXAMPLE =
     """{"code":"MEETING-E009","message":"중복된 후보 일정 범위가 포함되어 있습니다.","data":{"fieldErrors":[],"timestamp":"2026-09-21T00:00:00Z"}}"""
 
-private const val UNSETTLED_SETTLEMENT_REQUEST_EXISTS_EXAMPLE =
-    """{"code":"BILL_LOG-E023","message":"아직 정산이 완료되지 않았어요","data":{"fieldErrors":[],"timestamp":"2026-09-21T00:00:00Z"}}"""
-
 private const val MEETING_ALREADY_ENDED_EXAMPLE =
     """{"code":"MEETING-E019","message":"종료된 만남의 일정은 변경할 수 없습니다.","data":{"fieldErrors":[],"timestamp":"2026-09-21T00:00:00Z"}}"""
 
 private const val MEETING_DATE_NOT_CONFIRMED_EXAMPLE =
     """{"code":"MEETING-E021","message":"확정된 만남의 일정만 변경할 수 있습니다.","data":{"fieldErrors":[],"timestamp":"2026-09-21T00:00:00Z"}}"""
-
-private const val PAST_MEETING_DATE_SELECTION_EXAMPLE =
-    """{"code":"MEETING-E022","message":"과거 날짜를 만남 일정으로 지정할 수 없습니다.","data":{"fieldErrors":[],"timestamp":"2026-09-21T00:00:00Z"}}"""
 
 private const val MEETING_DATE_REQUIRED_EXAMPLE =
     """{"code":"MEETING-E023","message":"확정된 만남의 시작일과 종료일은 필수입니다.","data":{"fieldErrors":[],"timestamp":"2026-09-21T00:00:00Z"}}"""

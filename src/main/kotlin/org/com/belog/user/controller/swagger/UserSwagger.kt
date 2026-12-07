@@ -56,7 +56,7 @@ interface UserSwagger {
                         mediaType = MediaType.APPLICATION_JSON_VALUE,
                         schema = Schema(implementation = CommonResponse::class),
                         examples = [
-                            ExampleObject(name = "완료되지 않은 정산 요청 존재", value = UNSETTLED_SETTLEMENT_REQUEST_EXISTS_EXAMPLE),
+                            ExampleObject(name = "완료되지 않은 정산 요청 존재", ref = CommonOpenApiExample.UNSETTLED_SETTLEMENT_REQUEST_EXISTS),
                             ExampleObject(name = "이미 탈퇴한 사용자", value = ALREADY_WITHDRAWN_EXAMPLE),
                             ExampleObject(name = "탈퇴 처리 중 충돌", value = WITHDRAWAL_CONFLICT_EXAMPLE),
                         ],
@@ -650,9 +650,6 @@ private const val NICKNAME_ALREADY_EXISTS_EXAMPLE =
 
 private const val ONBOARDING_ALREADY_COMPLETED_EXAMPLE =
     """{"code":"USER-E003","message":"이미 온보딩을 완료했습니다.","data":{"fieldErrors":[],"timestamp":"2026-09-15T00:00:00Z"}}"""
-
-private const val UNSETTLED_SETTLEMENT_REQUEST_EXISTS_EXAMPLE =
-    """{"code":"BILL_LOG-E023","message":"아직 정산이 완료되지 않았어요","data":{"fieldErrors":[],"timestamp":"2026-10-08T00:00:00Z"}}"""
 
 private const val ALREADY_WITHDRAWN_EXAMPLE =
     """{"code":"USER-E011","message":"이미 탈퇴한 사용자입니다.","data":{"fieldErrors":[],"timestamp":"2026-10-08T00:00:00Z"}}"""
