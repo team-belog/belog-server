@@ -1,0 +1,28 @@
+# AWS 인프라 관리
+
+Terraform으로 BELOG의 기존 AWS 리소스를 가져오고 이후 변경을 계획에서 검토합니다. 첫 대상은 서울 리전의 기존 `belog-server` ECR 저장소입니다. 리소스 설정과 가져오기 선언은 [ecr.tf](../infra/aws/shared/ecr.tf), 상태 백엔드와 AWS provider는 [versions.tf](../infra/aws/shared/versions.tf)에 있습니다.
+
+## 상태와 접근 준비
+
+- GitHub의 개발·운영 Environment는 같은 AWS 계정과 서울 리전의 `belog-server` ECR 저장소를 사용합니다. 두 환경이 공유하는 ECR은 `shared`의 Terraform 상태에 한 번만 등록합니다. 배포 설정은 [deploy.yml](../.github/workflows/deploy.yml)에서 확인할 수 있습니다.
+- Terraform 1.10 이상과 2.0 미만을 사용합니다. Terraform을 실행할 계정에 대상 ECR 조회와 상태 버킷의 객체 및 잠금 파일 접근 권한을 준비합니다. `aws sts get-caller-identity`로 현재 AWS 계정과 역할을 확인할 수 있습니다.
+- 버전 관리와 암호화가 설정된 Terraform 전용 S3 버킷을 준비합니다. [백엔드 설정 예시](../infra/aws/shared/backend.s3.tfbackend.example)의 버킷 이름과 리전을 실제 값으로 바꿀 수 있습니다. 구성에서 상태 경로와 S3 잠금을 지정합니다.
+
+## 기존 ECR 가져오기
+
+저장소 루트에서 상태 버킷 이름과 리전을 대입해 초기화하고 계획을 저장합니다. 실제 ECR에 태그가 있으면 최초 계획에서 제거 차이가 생길 수 있으므로 `ecr.tf`에 기존 태그를 반영합니다.
+
+```bash
+cd infra/aws/shared
+terraform init -backend-config="bucket=<상태 버킷 이름>" -backend-config="region=<상태 버킷 리전>"
+terraform fmt -check
+terraform validate
+terraform plan -out=ecr-import.tfplan
+```
+
+계획이 `1 to import, 0 to add, 0 to change, 0 to destroy`일 때 검토한 계획을 적용합니다. 이후 계획에서 `No changes`를 확인합니다. 기존 수명 주기 정책과 저장소 접근 정책은 별도 리소스로 이관할 때도 같은 기준으로 검토합니다.
+
+```bash
+terraform apply ecr-import.tfplan
+terraform plan
+```
