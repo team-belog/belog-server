@@ -35,6 +35,14 @@ terraform plan
 
 `infra/aws/shared`에서 `terraform plan -out=github-actions-iam-import.tfplan`을 실행합니다. 계획이 `4 to import, 0 to add, 0 to change, 0 to destroy`이면 저장된 계획을 적용하고 `terraform plan`에서 `No changes`를 확인합니다. 이후 개발 CD에서 AWS 인증과 ECR 이미지 게시 단계의 성공을 확인합니다.
 
+## 공유 RDS 가져오기
+
+개발·운영 백엔드 컨테이너가 같은 `belog-rds` MySQL 인스턴스를 사용하므로 `shared` 상태에서 관리합니다. 기존 DB 서브넷 그룹과 보안 그룹을 참조하고, 암호화·백업·유지 관리 설정을 유지합니다. DB 비밀번호는 Terraform 구성에 선언하지 않습니다. [공유 RDS 구성](../infra/aws/shared/rds.tf)
+
+가져오기 시점의 RDS 자동 백업 보존 기간은 0일이고, AWS 삭제 보호는 비활성 상태이며, 수동 DB 스냅샷 목록은 비어 있습니다. Terraform에서는 `prevent_destroy`로 인스턴스 삭제와 교체를 막습니다. 백업 활성화는 운영 중단이 발생할 수 있는 별도 변경으로 검토합니다.
+
+`infra/aws/shared`에서 `terraform plan -out=shared-rds-import.tfplan`을 실행합니다. 계획에 `1 to import, 0 to add, 0 to change, 0 to destroy`가 표시되면 저장된 계획을 적용합니다. 이후 `No changes`, RDS 상태 `available`, 개발·운영 API 헬스 체크를 확인합니다.
+
 ## 개발 환경
 
 `infra/aws/dev`에서 공유 구성과 같은 S3 상태 버킷으로 `terraform init`을 실행합니다. 개발 상태 키는 `belog/aws/dev/terraform.tfstate`입니다. [개발 상태 설정](../infra/aws/dev/versions.tf)
@@ -61,11 +69,7 @@ S3와 Secrets Manager를 함께 가져올 때 `terraform plan -out=dev-storage-i
 
 ### RDS
 
-실행 중인 개발·운영 백엔드 컨테이너가 모두 `belog-rds` MySQL 인스턴스의 엔드포인트를 사용합니다. [rds.tf](../infra/aws/dev/rds.tf)에서 개발 환경의 데이터베이스 의존성을 읽기 전용 데이터 소스로 조회합니다. 기존 RDS는 기본 VPC의 DB 서브넷 그룹과 두 보안 그룹을 사용하며, 인스턴스 자체의 이관은 공유 인프라 변경으로 검토합니다.
-
-조회 시점의 RDS 자동 백업 보존 기간은 0일이고 삭제 보호는 비활성 상태입니다. 조회한 수동 DB 스냅샷 목록은 비어 있습니다. 공유 RDS를 Terraform에 등록하거나 백업 설정을 변경할 때는 운영 영향을 별도로 검토합니다.
-
-`infra/aws/dev`에서 `terraform plan`을 실행하고 DB 조회가 성공하며 AWS 리소스 생성·수정·삭제가 없는지 확인합니다.
+개발 환경은 `belog-rds`를 읽기 전용 데이터 소스로 조회합니다. `infra/aws/dev`에서 `terraform plan`을 실행해 DB 조회가 성공하고 AWS 리소스 변경이 없는지 확인합니다. [개발 RDS 참조](../infra/aws/dev/rds.tf) · [공유 RDS 관리](#공유-rds-가져오기)
 
 ### EC2
 
@@ -95,7 +99,7 @@ S3와 Secrets Manager를 함께 가져올 때 `terraform plan -out=dev-storage-i
 
 ### RDS
 
-운영과 개발이 함께 쓰는 `belog-rds`의 이관은 별도 작업으로 진행합니다. 기존 네트워크와 백업 설정은 [개발 환경의 RDS 항목](#rds)에서 확인할 수 있습니다.
+운영 환경은 개발과 함께 `belog-rds` 엔드포인트를 사용합니다. 기존 네트워크·백업 설정과 이관 절차는 공유 구성에서 확인할 수 있습니다. [공유 RDS 관리](#공유-rds-가져오기)
 
 ### EC2
 
