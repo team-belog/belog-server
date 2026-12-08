@@ -50,3 +50,11 @@ terraform plan
 [secrets-manager.tf](../infra/aws/dev/secrets-manager.tf)는 개발 계좌번호 암호화 키의 Secret 메타데이터만 가져옵니다. 기존 Secret에는 별도 리소스 정책과 자동 교체가 없습니다. 앱은 기존 배포 환경 변수 `ACCOUNT_NUMBER_ENCRYPTION_KEY`를 사용하며 Secret 버전이나 값은 Terraform 구성에 선언하지 않습니다.
 
 `infra/aws/dev`에서 `terraform plan -out=dev-storage-import.tfplan`으로 `7 to import, 0 to add, 0 to change, 0 to destroy`를 확인합니다. 적용 후 `terraform plan`에서 `No changes`를 확인합니다.
+
+## 개발 환경에서 사용하는 공유 RDS
+
+실행 중인 개발·운영 백엔드 컨테이너가 모두 `belog-rds` MySQL 인스턴스의 엔드포인트를 사용합니다. [rds.tf](../infra/aws/dev/rds.tf)에서 개발 환경의 데이터베이스 의존성을 읽기 전용 데이터 소스로 조회합니다. 기존 RDS는 기본 VPC의 DB 서브넷 그룹과 두 보안 그룹을 사용하며, 인스턴스 자체의 이관은 공유 인프라 변경으로 검토합니다.
+
+조회 시점의 RDS 자동 백업 보존 기간은 0일이고 삭제 보호는 비활성 상태입니다. 조회한 수동 DB 스냅샷 목록은 비어 있습니다. 공유 RDS를 Terraform에 등록하거나 백업 설정을 변경할 때는 운영 영향을 별도로 검토합니다.
+
+`infra/aws/dev`에서 `terraform plan`을 실행하고 DB 조회가 성공하며 AWS 리소스 생성·수정·삭제가 없는지 확인합니다.
