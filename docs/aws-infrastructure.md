@@ -58,3 +58,9 @@ terraform plan
 조회 시점의 RDS 자동 백업 보존 기간은 0일이고 삭제 보호는 비활성 상태입니다. 조회한 수동 DB 스냅샷 목록은 비어 있습니다. 공유 RDS를 Terraform에 등록하거나 백업 설정을 변경할 때는 운영 영향을 별도로 검토합니다.
 
 `infra/aws/dev`에서 `terraform plan`을 실행하고 DB 조회가 성공하며 AWS 리소스 생성·수정·삭제가 없는지 확인합니다.
+
+## 개발 EC2 가져오기
+
+[ec2.tf](../infra/aws/dev/ec2.tf)는 기존 개발 서버 `belog-dev-ec2`와 개발 배포가 접속하는 Elastic IP를 관리합니다. 앞에서 조회한 서브넷·보안 그룹과 개발 인스턴스 프로파일을 참조합니다. 기존 AMI, SSH 키 페어 이름, IMDSv2 설정, 20 GiB gp3 루트 디스크를 유지합니다.
+
+`infra/aws/dev`에서 `terraform plan -out=dev-ec2-import.tfplan`을 실행합니다. 계획이 `2 to import, 0 to add, 0 to change, 0 to destroy`이면 저장된 계획을 적용합니다. 적용 후 `No changes`, EC2 상태 검사, Elastic IP와 개발 배포 호스트의 일치 여부, 개발 API 헬스 체크를 확인합니다.
