@@ -34,3 +34,11 @@ terraform plan
 신뢰 정책은 기존 GitHub 조직·저장소 ID와 `development`·`production` 환경 조건을 유지합니다. ECR 인증 토큰을 발급받는 권한과 `belog-server` 저장소에 이미지를 게시하는 권한도 기존 설정을 따릅니다.
 
 `infra/aws/shared`에서 `terraform plan -out=github-actions-iam-import.tfplan`을 실행합니다. 계획이 `4 to import, 0 to add, 0 to change, 0 to destroy`이면 저장된 계획을 적용하고 `terraform plan`에서 `No changes`를 확인합니다. 이후 개발 CD에서 AWS 인증과 ECR 이미지 게시 단계의 성공을 확인합니다.
+
+## 개발 EC2 네트워크 참조와 실행 역할 가져오기
+
+개발·운영 EC2는 같은 VPC, 서브넷, 보안 그룹을 사용합니다. 보안 그룹 이름은 `belog-dev-ec2-sg`이고 실제로 두 환경에 모두 연결되어 있습니다. [network.tf](../infra/aws/dev/network.tf)에서 기존 서브넷과 보안 그룹을 데이터 소스로 조회합니다.
+
+[ec2-iam.tf](../infra/aws/dev/ec2-iam.tf)는 개발 EC2의 `belog-dev-ec2-role`, 인스턴스 프로파일, ECR 읽기·SSM·개발 S3 접근 정책 연결을 등록합니다. 개발 S3 정책은 로컬 개발용 IAM 사용자도 사용하므로 이 단계에서는 기존 정책에 대한 역할의 연결만 관리합니다.
+
+`infra/aws/dev`에서 공유 구성과 같은 S3 상태 버킷으로 `terraform init`을 실행합니다. [개발 상태 설정](../infra/aws/dev/versions.tf)은 `belog/aws/dev/terraform.tfstate` 키를 사용합니다. 최초 `plan`에서 `5 to import, 0 to add, 0 to change, 0 to destroy`를 확인하고, 적용 후 `No changes`와 개발 EC2의 인스턴스 프로파일 연결을 확인합니다.
