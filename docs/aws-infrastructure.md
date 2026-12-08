@@ -39,6 +39,14 @@ terraform plan
 
 개발·운영 EC2는 같은 VPC, 서브넷, 보안 그룹을 사용합니다. 보안 그룹 이름은 `belog-dev-ec2-sg`이고 실제로 두 환경에 모두 연결되어 있습니다. [network.tf](../infra/aws/dev/network.tf)에서 기존 서브넷과 보안 그룹을 데이터 소스로 조회합니다.
 
-[ec2-iam.tf](../infra/aws/dev/ec2-iam.tf)는 개발 EC2의 `belog-dev-ec2-role`, 인스턴스 프로파일, ECR 읽기·SSM·개발 S3 접근 정책 연결을 등록합니다. 개발 S3 정책은 로컬 개발용 IAM 사용자도 사용하므로 이 단계에서는 기존 정책에 대한 역할의 연결만 관리합니다.
+[ec2-iam.tf](../infra/aws/dev/ec2-iam.tf)는 개발 EC2의 `belog-dev-ec2-role`, 인스턴스 프로파일, ECR 읽기·SSM·개발 S3 접근 정책 연결을 등록합니다.
 
 `infra/aws/dev`에서 공유 구성과 같은 S3 상태 버킷으로 `terraform init`을 실행합니다. [개발 상태 설정](../infra/aws/dev/versions.tf)은 `belog/aws/dev/terraform.tfstate` 키를 사용합니다. 최초 `plan`에서 `5 to import, 0 to add, 0 to change, 0 to destroy`를 확인하고, 적용 후 `No changes`와 개발 EC2의 인스턴스 프로파일 연결을 확인합니다.
+
+## 개발 S3와 Secrets Manager 가져오기
+
+[s3.tf](../infra/aws/dev/s3.tf)는 기존 계정 리전 네임스페이스 버킷과 퍼블릭 액세스 차단, 객체 소유권, 기본 암호화, CORS를 관리합니다. 기존 `belog-dev-s3-storage-access` IAM 정책은 개발 EC2 실행 역할과 로컬 개발용 IAM 사용자가 함께 사용합니다. 정책 문서와 기존 EC2 역할 연결을 Terraform에서 관리하며, 로컬 개발용 사용자에 대한 연결은 AWS에서 유지합니다.
+
+[secrets-manager.tf](../infra/aws/dev/secrets-manager.tf)는 개발 계좌번호 암호화 키의 Secret 메타데이터만 가져옵니다. 기존 Secret에는 별도 리소스 정책과 자동 교체가 없습니다. 앱은 기존 배포 환경 변수 `ACCOUNT_NUMBER_ENCRYPTION_KEY`를 사용하며 Secret 버전이나 값은 Terraform 구성에 선언하지 않습니다.
+
+`infra/aws/dev`에서 `terraform plan -out=dev-storage-import.tfplan`으로 `7 to import, 0 to add, 0 to change, 0 to destroy`를 확인합니다. 적용 후 `terraform plan`에서 `No changes`를 확인합니다.

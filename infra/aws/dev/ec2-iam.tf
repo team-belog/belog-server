@@ -2,7 +2,7 @@ locals {
   ec2_role_name = "belog-dev-ec2-role"
   ec2_policy_arns = {
     ecr_pull = "arn:aws:iam::aws:policy/AmazonEC2ContainerRegistryPullOnly"
-    s3       = "arn:aws:iam::134051031700:policy/belog-dev-s3-storage-access"
+    s3       = local.storage_access_policy_arn
     ssm      = "arn:aws:iam::aws:policy/AmazonSSMManagedInstanceCore"
   }
 }
@@ -32,7 +32,7 @@ resource "aws_iam_role_policy_attachment" "ec2" {
   for_each = local.ec2_policy_arns
 
   role       = aws_iam_role.ec2.name
-  policy_arn = each.value
+  policy_arn = each.key == "s3" ? aws_iam_policy.storage_access.arn : each.value
 }
 
 import {
