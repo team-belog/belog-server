@@ -35,23 +35,31 @@ terraform plan
 
 `infra/aws/shared`에서 `terraform plan -out=github-actions-iam-import.tfplan`을 실행합니다. 계획이 `4 to import, 0 to add, 0 to change, 0 to destroy`이면 저장된 계획을 적용하고 `terraform plan`에서 `No changes`를 확인합니다. 이후 개발 CD에서 AWS 인증과 ECR 이미지 게시 단계의 성공을 확인합니다.
 
-## 개발 EC2 네트워크 참조와 실행 역할 가져오기
+## 개발 환경
+
+`infra/aws/dev`에서 공유 구성과 같은 S3 상태 버킷으로 `terraform init`을 실행합니다. 개발 상태 키는 `belog/aws/dev/terraform.tfstate`입니다. [개발 상태 설정](../infra/aws/dev/versions.tf)
+
+### 네트워크
 
 개발·운영 EC2는 같은 VPC, 서브넷, 보안 그룹을 사용합니다. 보안 그룹 이름은 `belog-dev-ec2-sg`이고 실제로 두 환경에 모두 연결되어 있습니다. [network.tf](../infra/aws/dev/network.tf)에서 기존 서브넷과 보안 그룹을 데이터 소스로 조회합니다.
 
+### EC2 실행 역할
+
 [ec2-iam.tf](../infra/aws/dev/ec2-iam.tf)는 개발 EC2의 `belog-dev-ec2-role`, 인스턴스 프로파일, ECR 읽기·SSM·개발 S3 접근 정책 연결을 등록합니다.
 
-`infra/aws/dev`에서 공유 구성과 같은 S3 상태 버킷으로 `terraform init`을 실행합니다. [개발 상태 설정](../infra/aws/dev/versions.tf)은 `belog/aws/dev/terraform.tfstate` 키를 사용합니다. 최초 `plan`에서 `5 to import, 0 to add, 0 to change, 0 to destroy`를 확인하고, 적용 후 `No changes`와 개발 EC2의 인스턴스 프로파일 연결을 확인합니다.
+실행 역할을 가져올 때 `plan`에서 `5 to import, 0 to add, 0 to change, 0 to destroy`를 확인합니다. 적용 후 `No changes`와 개발 EC2의 인스턴스 프로파일 연결을 확인합니다.
 
-## 개발 S3와 Secrets Manager 가져오기
+### S3
 
 [s3.tf](../infra/aws/dev/s3.tf)는 기존 계정 리전 네임스페이스 버킷과 퍼블릭 액세스 차단, 객체 소유권, 기본 암호화, CORS를 관리합니다. 기존 `belog-dev-s3-storage-access` IAM 정책은 개발 EC2 실행 역할과 로컬 개발용 IAM 사용자가 함께 사용합니다. 정책 문서와 기존 EC2 역할 연결을 Terraform에서 관리하며, 로컬 개발용 사용자에 대한 연결은 AWS에서 유지합니다.
 
+### Secrets Manager
+
 [secrets-manager.tf](../infra/aws/dev/secrets-manager.tf)는 개발 계좌번호 암호화 키의 Secret 메타데이터만 가져옵니다. 기존 Secret에는 별도 리소스 정책과 자동 교체가 없습니다. 앱은 기존 배포 환경 변수 `ACCOUNT_NUMBER_ENCRYPTION_KEY`를 사용하며 Secret 버전이나 값은 Terraform 구성에 선언하지 않습니다.
 
-`infra/aws/dev`에서 `terraform plan -out=dev-storage-import.tfplan`으로 `7 to import, 0 to add, 0 to change, 0 to destroy`를 확인합니다. 적용 후 `terraform plan`에서 `No changes`를 확인합니다.
+S3와 Secrets Manager를 함께 가져올 때 `terraform plan -out=dev-storage-import.tfplan`으로 `7 to import, 0 to add, 0 to change, 0 to destroy`를 확인합니다. 적용 후 `terraform plan`에서 `No changes`를 확인합니다.
 
-## 개발 환경에서 사용하는 공유 RDS
+### RDS
 
 실행 중인 개발·운영 백엔드 컨테이너가 모두 `belog-rds` MySQL 인스턴스의 엔드포인트를 사용합니다. [rds.tf](../infra/aws/dev/rds.tf)에서 개발 환경의 데이터베이스 의존성을 읽기 전용 데이터 소스로 조회합니다. 기존 RDS는 기본 VPC의 DB 서브넷 그룹과 두 보안 그룹을 사용하며, 인스턴스 자체의 이관은 공유 인프라 변경으로 검토합니다.
 
@@ -59,8 +67,36 @@ terraform plan
 
 `infra/aws/dev`에서 `terraform plan`을 실행하고 DB 조회가 성공하며 AWS 리소스 생성·수정·삭제가 없는지 확인합니다.
 
-## 개발 EC2 가져오기
+### EC2
 
 [ec2.tf](../infra/aws/dev/ec2.tf)는 기존 개발 서버 `belog-dev-ec2`와 개발 배포가 접속하는 Elastic IP를 관리합니다. 앞에서 조회한 서브넷·보안 그룹과 개발 인스턴스 프로파일을 참조합니다. 기존 AMI, SSH 키 페어 이름, IMDSv2 설정, 20 GiB gp3 루트 디스크를 유지합니다.
 
 `infra/aws/dev`에서 `terraform plan -out=dev-ec2-import.tfplan`을 실행합니다. 계획이 `2 to import, 0 to add, 0 to change, 0 to destroy`이면 저장된 계획을 적용합니다. 적용 후 `No changes`, EC2 상태 검사, Elastic IP와 개발 배포 호스트의 일치 여부, 개발 API 헬스 체크를 확인합니다.
+
+## 운영 환경
+
+`infra/aws/prod`에서 개발·공유 구성과 같은 S3 상태 버킷으로 `terraform init`을 실행합니다. 운영 상태 키는 `belog/aws/prod/terraform.tfstate`입니다. 각 단계의 `plan`에서 생성·수정·삭제가 0건인지 확인합니다. [운영 상태 설정](../infra/aws/prod/versions.tf)
+
+### 네트워크
+
+운영 구성은 개발과 공유하는 서브넷·보안 그룹을 데이터 소스로 조회합니다. [network.tf](../infra/aws/prod/network.tf)
+
+### EC2 실행 역할
+
+운영 EC2의 역할, 인스턴스 프로파일, ECR 읽기·SSM 정책 연결 4건을 가져옵니다. [ec2-iam.tf](../infra/aws/prod/ec2-iam.tf)
+
+### S3
+
+기존 글로벌 네임스페이스 버킷과 퍼블릭 액세스 차단, 객체 소유권, 암호화, CORS를 관리합니다. 운영 EC2의 S3 접근 권한은 실행 역할에 연결된 인라인 정책으로 관리합니다. [s3.tf](../infra/aws/prod/s3.tf)
+
+### Secrets Manager
+
+운영 계좌번호 암호화 키의 Secret 메타데이터를 가져옵니다. S3와 Secrets Manager를 함께 가져올 때 계획에서 가져오기 7건을 확인합니다. [secrets-manager.tf](../infra/aws/prod/secrets-manager.tf)
+
+### RDS
+
+운영과 개발이 함께 쓰는 `belog-rds`의 이관은 별도 작업으로 진행합니다. 기존 네트워크와 백업 설정은 [개발 환경의 RDS 항목](#rds)에서 확인할 수 있습니다.
+
+### EC2
+
+기존 운영 인스턴스와 운영 배포가 사용하는 Elastic IP 2건을 가져옵니다. 적용 후 `terraform plan`에서 `No changes`를 확인하고, EC2 상태 검사와 운영 배포 호스트의 Elastic IP 일치 여부, 운영 API 헬스 체크를 확인합니다. [ec2.tf](../infra/aws/prod/ec2.tf)
