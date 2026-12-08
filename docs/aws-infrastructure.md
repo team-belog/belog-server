@@ -26,3 +26,11 @@ terraform plan -out=ecr-import.tfplan
 terraform apply ecr-import.tfplan
 terraform plan
 ```
+
+## GitHub Actions 배포 역할 가져오기
+
+개발·운영은 GitHub OIDC 공급자와 `belog-github-actions-ecr-push` 역할을 공유합니다. [github-actions-iam.tf](../infra/aws/shared/github-actions-iam.tf)는 기존 공급자, 역할, ECR 권한 정책, 역할과 정책의 연결을 같은 `shared` 상태에 등록합니다.
+
+신뢰 정책은 기존 GitHub 조직·저장소 ID와 `development`·`production` 환경 조건을 유지합니다. ECR 인증 토큰을 발급받는 권한과 `belog-server` 저장소에 이미지를 게시하는 권한도 기존 설정을 따릅니다.
+
+`infra/aws/shared`에서 `terraform plan -out=github-actions-iam-import.tfplan`을 실행합니다. 계획이 `4 to import, 0 to add, 0 to change, 0 to destroy`이면 저장된 계획을 적용하고 `terraform plan`에서 `No changes`를 확인합니다. 이후 개발 CD에서 AWS 인증과 ECR 이미지 게시 단계의 성공을 확인합니다.
