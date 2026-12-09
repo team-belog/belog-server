@@ -16,6 +16,9 @@ on:
         description: ECR image reference pinned by digest
         required: true
         type: string
+      deployment-ref:
+        description: Git revision containing the deployment scripts
+        type: string
       publish-result:
         description: Result of the caller's image publishing job
         default: success
@@ -60,6 +63,8 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@v6
+        with:
+          ref: ${{ inputs.deployment-ref || github.sha }}
 
       - name: Configure SSH
         run: |
@@ -265,7 +270,7 @@ jobs:
       DEPLOY_JOB_RESULT: ${{ needs.deploy-inactive.result }}
       DEPLOY_RESULT: ${{ needs.deploy-inactive.outputs.result }}
       COMMIT_SHA: ${{ github.sha }}
-      COMMIT_MESSAGE: ${{ github.event.head_commit.message }}
+      COMMIT_MESSAGE: ${{ github.event.head_commit.message || github.event.pull_request.title }}
       ACTOR: ${{ github.actor }}
       RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
 

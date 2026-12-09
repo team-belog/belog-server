@@ -12,11 +12,13 @@ BELOG는 모임 일정 조율과 장소 계획, 정산, 사진과 회고를 지�
 
 ## 배포
 
-[개발 배포](../.github/workflows/cd-dev.yml)와 [운영 배포](../.github/workflows/cd-prod.yml)는 각 브랜치의 변경으로 [이미지를 빌드해 ECR에 게시](../.github/workflows/publish-image.yml)합니다. [공통 배포 워크플로](../.github/workflows/deploy.yml)는 빌드가 반환한 이미지 digest를 받아 [EC2에서 Blue/Green 배포](../deploy/deploy-inactive.sh)를 실행합니다.
+[개발 배포](../.github/workflows/cd-dev.yml)에서 [이미지를 빌드해 ECR에 게시](../.github/workflows/publish-image.yml)합니다. [공통 배포 워크플로](../.github/workflows/deploy.yml)는 digest가 포함된 이미지 주소를 받아 [EC2에서 Blue/Green 배포](../deploy/deploy-inactive.sh)를 실행합니다.
 
 개발 배포는 이미지를 빌드하기 전에 같은 `develop` 커밋으로 `./gradlew test`를 실행합니다. 배포에 성공하면 해당 Actions 실행의 `dev-deployment-<실행 시도 번호>` 아티팩트에 소스 커밋 SHA, ECR 이미지 digest를 포함한 주소, 실행 링크를 기록합니다. 아티팩트 보관 기간은 저장소 설정을 따릅니다.
 
-[운영 PR 검사](../.github/workflows/pr-prod.yml)는 같은 저장소의 `develop → main` PR에서 현재 소스 커밋의 성공한 개발 배포 실행과 이미지 기록을 확인합니다. 개발 배포가 진행 중이면 완료 후 PR 검사를 다시 실행합니다. 검증된 이미지 주소와 개발 배포 실행 링크는 검사 결과 요약에서 확인할 수 있습니다.
+[운영 PR 검사](../.github/workflows/pr-prod.yml)는 같은 저장소의 `develop → main` PR에서 현재 소스 커밋의 성공한 개발 배포 실행과 이미지 기록을 확인합니다. 개발 배포가 진행 중이면 완료 후 PR 검사를 다시 실행합니다. `Record verified promotion` 작업이 검증된 이미지 주소와 개발 배포 링크를 저장한 뒤 PR을 머지합니다.
+
+[운영 배포](../.github/workflows/cd-prod.yml)는 `develop → main` PR이 머지될 때 그 전에 성공한 PR 검사의 승격 기록을 읽습니다. 머지 결과의 Docker 빌드 입력과 개발에서 검증한 커밋의 입력이 일치하면, 그 기록의 digest로 이미지를 가져와 배포합니다. 운영 EC2에는 해당 ECR 저장소를 읽을 권한이 필요합니다. 배포가 성공하면 운영 Actions 실행 요약에 소스 커밋 SHA, 배포한 이미지 주소, 개발 배포 검증 링크가 남습니다.
 
 ## 공통 코드
 

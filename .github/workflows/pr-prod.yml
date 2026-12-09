@@ -18,3 +18,33 @@ jobs:
     uses: ./.github/workflows/verify-development-image.yml
     with:
       source-sha: ${{ github.event.pull_request.head.sha }}
+
+  record-verification:
+    name: Record verified promotion
+    needs: verify-development-image
+    runs-on: ubuntu-latest
+    permissions: {}
+    env:
+      PR_NUMBER: ${{ github.event.pull_request.number }}
+      SOURCE_SHA: ${{ github.event.pull_request.head.sha }}
+      IMAGE_REF: ${{ needs.verify-development-image.outputs.image-ref }}
+      DEV_RUN_URL: ${{ needs.verify-development-image.outputs.dev-run-url }}
+
+    steps:
+      - name: Write promotion record
+        run: |
+          jq -n \
+            --arg pr_number "$PR_NUMBER" \
+            --arg source_sha "$SOURCE_SHA" \
+            --arg image_ref "$IMAGE_REF" \
+            --arg dev_run_url "$DEV_RUN_URL" \
+            --arg pr_run_attempt "$GITHUB_RUN_ATTEMPT" \
+            '$ARGS.named' > production-promotion.json
+
+      - name: Upload verified promotion
+        uses: actions/upload-artifact@v7
+        with:
+          name: production-promotion-${{ env.PR_NUMBER }}-${{ env.SOURCE_SHA }}
+          path: production-promotion.json
+          if-no-files-found: error
+          overwrite: true
