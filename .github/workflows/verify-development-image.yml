@@ -1,0 +1,65 @@
+name: Verify development image
+
+on:
+  workflow_call:
+    inputs:
+      source-sha:
+        description: Source commit deployed to development
+        required: true
+        type: string
+    outputs:
+      image-ref:
+        description: Verified ECR image reference pinned by digest
+        value: ${{ jobs.verify.outputs.image-ref }}
+      dev-run-url:
+        description: GitHub Actions run that deployed the image to development
+        value: ${{ jobs.verify.outputs.dev-run-url }}
+
+jobs:
+  verify:
+    name: Verify successful development deployment
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+    outputs:
+      image-ref: ${{ steps.record.outputs.image-ref }}
+      dev-run-url: ${{ steps.record.outputs.dev-run-url }}
+
+    steps:
+      - name: Verify development deployment record
+        id: record
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_SHA: ${{ inputs.source-sha }}
+        run: |
+          run=$(gh api --method GET "repos/$GITHUB_REPOSITORY/actions/workflows/cd-dev.yml/runs" \
+            -f branch=develop -f event=push -f status=success -f head_sha="$SOURCE_SHA" -F per_page=1 \
+            | jq -r '.workflow_runs[0] | select(. != null) | [.id, .run_attempt] | @tsv')
+          if [[ -z "$run" ]]; then
+            echo "::error::No successful development deployment exists for $SOURCE_SHA. Re-run this check after development deployment succeeds."
+            exit 1
+          fi
+
+          read -r run_id run_attempt <<< "$run"
+          run_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$run_id"
+          artifact_name="dev-deployment-$run_attempt"
+          record_dir=$(mktemp -d "$RUNNER_TEMP/dev-deployment.XXXXXX")
+          if ! gh run download "$run_id" --repo "$GITHUB_REPOSITORY" --name "$artifact_name" --dir "$record_dir"; then
+            echo "::error::Development deployment record $artifact_name is unavailable for $run_url."
+            exit 1
+          fi
+
+          if ! image_ref=$(jq -er --arg sha "$SOURCE_SHA" --arg id "$run_id" \
+            --arg attempt "$run_attempt" --arg url "$run_url" '
+              select(.source_sha == $sha and .run_id == $id and .run_attempt == $attempt and .run_url == $url)
+              | .image_ref | strings
+              | select(test("^[0-9]{12}[.]dkr[.]ecr[.][a-z0-9-]+[.]amazonaws[.]com/[a-z0-9._/-]+@sha256:[a-f0-9]{64}$"))
+            ' "$record_dir/dev-deployment.json"); then
+            echo "::error::The development deployment record does not match commit $SOURCE_SHA and run $run_id attempt $run_attempt, or has an invalid image reference."
+            exit 1
+          fi
+
+          printf 'image-ref=%s\ndev-run-url=%s\n' "$image_ref" "$run_url" >> "$GITHUB_OUTPUT"
+          printf '### Verified development image\n\n- Source: `%s`\n- Image: `%s`\n- [Development deployment, attempt %s](%s)\n' \
+            "$SOURCE_SHA" "$image_ref" "$run_attempt" "$run_url" >> "$GITHUB_STEP_SUMMARY"

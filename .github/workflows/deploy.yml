@@ -12,63 +12,26 @@ on:
         required: true
         type: string
 
+      image-ref:
+        description: ECR image reference pinned by digest
+        required: true
+        type: string
+      deployment-ref:
+        description: Git revision containing the deployment scripts
+        type: string
+      validation-result:
+        description: Result of the caller's tests or promotion verification
+        default: success
+        type: string
+      publish-result:
+        description: Result of the caller's image publishing job
+        default: success
+        type: string
+
 jobs:
-  publish-image:
-    name: Build and publish Docker image
-    runs-on: ubuntu-latest
-    environment: ${{ inputs.environment }}
-    permissions:
-      contents: read
-      id-token: write
-    outputs:
-      image-ref: ${{ steps.image.outputs.image-ref }}
-      registry: ${{ steps.login-ecr.outputs.registry }}
-    env:
-      AWS_REGION: ${{ vars.AWS_REGION || 'ap-northeast-2' }}
-      AWS_ROLE_ARN: ${{ vars.AWS_ROLE_ARN }}
-      ECR_REPOSITORY: ${{ vars.ECR_REPOSITORY || 'belog-server' }}
-
-    steps:
-      - name: Check out repository
-        uses: actions/checkout@v6
-
-      - name: Validate AWS configuration
-        run: |
-          test -n "$AWS_REGION"
-          test -n "$AWS_ROLE_ARN"
-          test -n "$ECR_REPOSITORY"
-
-      - name: Configure AWS credentials
-        uses: aws-actions/configure-aws-credentials@v6.2.3
-        with:
-          role-to-assume: ${{ env.AWS_ROLE_ARN }}
-          aws-region: ${{ env.AWS_REGION }}
-
-      - name: Log in to Amazon ECR
-        id: login-ecr
-        uses: aws-actions/amazon-ecr-login@v2.1.6
-
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v4
-
-      - name: Define image reference
-        id: image
-        env:
-          ECR_REGISTRY: ${{ steps.login-ecr.outputs.registry }}
-        run: echo "image-ref=$ECR_REGISTRY/$ECR_REPOSITORY:sha-$GITHUB_SHA" >> "$GITHUB_OUTPUT"
-
-      - name: Build and publish Docker image
-        uses: docker/build-push-action@v7
-        with:
-          context: .
-          push: true
-          tags: ${{ steps.image.outputs.image-ref }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
-
   deploy-inactive:
     name: Deploy inactive environment
-    needs: publish-image
+    if: inputs.validation-result == 'success' && inputs.publish-result == 'success'
     runs-on: ubuntu-latest
     environment: ${{ inputs.environment }}
     permissions:
@@ -87,8 +50,9 @@ jobs:
       SPRING_PROFILE: ${{ inputs.spring-profile }}
       API_DOMAIN: ${{ vars.API_DOMAIN }}
       AWS_REGION: ${{ vars.AWS_REGION || 'ap-northeast-2' }}
-      ECR_REGISTRY: ${{ needs.publish-image.outputs.registry }}
-      IMAGE_REF: ${{ needs.publish-image.outputs.image-ref }}
+      AWS_ROLE_ARN: ${{ vars.AWS_ROLE_ARN }}
+      ECR_REPOSITORY: ${{ vars.ECR_REPOSITORY || 'belog-server' }}
+      IMAGE_REF: ${{ inputs.image-ref }}
       ROLLBACK_WINDOW_SECONDS: ${{ vars.ROLLBACK_WINDOW_SECONDS || '600' }}
       REMOTE_SCRIPT: /tmp/belog-deploy-inactive-${{ github.run_id }}.sh
       REMOTE_COMPOSE_FILE: /tmp/belog-compose-${{ github.run_id }}.yaml
@@ -105,6 +69,8 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@v6
+        with:
+          ref: ${{ inputs.deployment-ref || github.sha }}
 
       - name: Configure SSH
         run: |
@@ -112,9 +78,17 @@ jobs:
           test -n "$EC2_HOST_KEY"
           test -n "$EC2_USER"
           test -n "$EC2_SSH_KEY"
-          test -n "$AWS_REGION"
-          test -n "$ECR_REGISTRY"
-          test -n "$IMAGE_REF"
+          if ! [[ "$AWS_REGION" =~ ^[a-z0-9-]+$ && "$ECR_REPOSITORY" =~ ^[a-z0-9._/-]+$ \
+            && "$AWS_ROLE_ARN" =~ ^arn:aws:iam::([0-9]{12}):role/.+$ ]]; then
+            echo "::error::AWS_REGION, ECR_REPOSITORY, and AWS_ROLE_ARN must identify the configured ECR repository."
+            exit 1
+          fi
+          ecr_registry="${BASH_REMATCH[1]}.dkr.ecr.$AWS_REGION.amazonaws.com"
+          if ! [[ "${IMAGE_REF%@*}" == "$ecr_registry/$ECR_REPOSITORY" && "${IMAGE_REF##*@}" =~ ^sha256:[a-f0-9]{64}$ ]]; then
+            echo "::error::image-ref must reference a digest in the configured ECR repository."
+            exit 1
+          fi
+          printf 'ECR_REGISTRY=%s\n' "$ecr_registry" >> "$GITHUB_ENV"
           test -n "$API_DOMAIN"
           test -n "$CERTBOT_EMAIL"
           [[ "$SPRING_PROFILE" =~ ^[a-zA-Z0-9_-]+$ ]]
@@ -295,9 +269,7 @@ jobs:
 
   notify-result:
     name: Notify deployment result
-    needs:
-      - publish-image
-      - deploy-inactive
+    needs: deploy-inactive
     if: always()
     runs-on: ubuntu-latest
     permissions: {}
@@ -305,11 +277,12 @@ jobs:
       SLACK_DEPLOY_WEBHOOK_URL: ${{ secrets.SLACK_DEPLOY_WEBHOOK_URL }}
       DEPLOY_ENVIRONMENT: ${{ inputs.environment }}
       SPRING_PROFILE: ${{ inputs.spring-profile }}
-      PUBLISH_RESULT: ${{ needs.publish-image.result }}
+      VALIDATION_RESULT: ${{ inputs.validation-result }}
+      PUBLISH_RESULT: ${{ inputs.publish-result }}
       DEPLOY_JOB_RESULT: ${{ needs.deploy-inactive.result }}
       DEPLOY_RESULT: ${{ needs.deploy-inactive.outputs.result }}
       COMMIT_SHA: ${{ github.sha }}
-      COMMIT_MESSAGE: ${{ github.event.head_commit.message }}
+      COMMIT_MESSAGE: ${{ github.event.head_commit.message || github.event.pull_request.title }}
       ACTOR: ${{ github.actor }}
       RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
 
@@ -329,10 +302,19 @@ jobs:
             title="배포 성공 · 모니터링 구성 실패"
             color="#ECB22E"
             description="앱은 새 버전으로 전환됐습니다. 롤백하지 말고 서버에서 ~/belog/start-alloy.sh ${SPRING_PROFILE} 로 Alloy만 복구하세요."
-          elif [[ "$PUBLISH_RESULT" == cancelled || "$DEPLOY_JOB_RESULT" == cancelled ]]; then
+          elif [[ "$VALIDATION_RESULT" == cancelled || "$PUBLISH_RESULT" == cancelled || "$DEPLOY_JOB_RESULT" == cancelled ]]; then
             title="배포 취소"
             color="#9E9E9E"
             description="배포가 취소됐습니다. 실행 로그에서 진행 단계를 확인하세요."
+          elif [[ "$VALIDATION_RESULT" != success ]]; then
+            color="#E01E5A"
+            if [[ "$DEPLOY_ENVIRONMENT" == production ]]; then
+              title="배포 실패 · 운영 승격 검증"
+              description="머지된 PR의 이미지 승격 검증에 실패했습니다."
+            else
+              title="배포 실패 · 개발 테스트"
+              description="개발 커밋 테스트에 실패했습니다."
+            fi
           elif [[ "$PUBLISH_RESULT" != success ]]; then
             title="배포 실패 · 이미지 빌드"
             color="#E01E5A"
