@@ -9,6 +9,7 @@ BELOG는 모임 일정 조율과 장소 계획, 정산, 사진과 회고를 지�
 - [의존성과 Gradle 태스크](../build.gradle)
 - [애플리케이션 설정](../src/main/resources/application.yaml)과 [환경 변수 예시](../.env.example)
 - [개발 CI 워크플로](../.github/workflows/ci-dev.yml)
+- [AWS 인프라 관리](aws-infrastructure.md)
 
 ## 배포
 
