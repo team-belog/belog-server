@@ -68,7 +68,7 @@ jobs:
           read -r artifact_id pr_run_id <<< "$artifact"
           if ! pr_run_attempt=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$pr_run_id" \
             | jq -er 'select(.event == "pull_request" and .head_branch == "develop" and .conclusion == "success")
-                | select((.path | split("@")[0]) == ".github/workflows/pr-prod.yml") | .run_attempt'); then
+                | select((.path | split("@")[0]) == ".github/workflows/ci-prod.yml") | .run_attempt'); then
             echo "::error::The promotion record is not from a successful production PR check."
             exit 1
           fi
