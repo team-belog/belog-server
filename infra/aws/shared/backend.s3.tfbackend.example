@@ -1,0 +1,2 @@
+bucket = "replace-with-terraform-state-bucket"
+region = "ap-northeast-2"
