@@ -3,6 +3,7 @@ package org.com.belog.billlog.controller
 import jakarta.validation.constraints.Max
 import jakarta.validation.constraints.Min
 import org.com.belog.billlog.code.BillLogSuccessCode
+import org.com.belog.billlog.controller.dto.response.SettlementRequestDetailResponse
 import org.com.belog.billlog.controller.dto.response.SettlementRequestListResponse
 import org.com.belog.billlog.controller.swagger.SettlementRequestSwagger
 import org.com.belog.billlog.service.BillLogService
@@ -43,6 +44,27 @@ class SettlementRequestController(
                 CommonResponse.success(
                     BillLogSuccessCode.SETTLEMENT_REQUEST_LIST_RETRIEVED,
                     SettlementRequestListResponse.from(result),
+                ),
+            )
+    }
+
+    @GetMapping("/api/v1/settlement-requests/{settlementRequestId}/details")
+    override fun getSettlementRequestDetail(
+        @LoginUserId userId: Long,
+        @PathVariable settlementRequestId: Long,
+    ): ResponseEntity<CommonResponse<SettlementRequestDetailResponse>> {
+        val result =
+            billLogService.getSettlementRequestDetail(
+                settlementRequestId = settlementRequestId,
+                userId = userId,
+            )
+
+        return ResponseEntity
+            .status(BillLogSuccessCode.SETTLEMENT_REQUEST_DETAIL_RETRIEVED.status)
+            .body(
+                CommonResponse.success(
+                    BillLogSuccessCode.SETTLEMENT_REQUEST_DETAIL_RETRIEVED,
+                    SettlementRequestDetailResponse.from(result),
                 ),
             )
     }

@@ -10,6 +10,7 @@ import io.swagger.v3.oas.annotations.responses.ApiResponses
 import io.swagger.v3.oas.annotations.tags.Tag
 import jakarta.validation.constraints.Max
 import jakarta.validation.constraints.Min
+import org.com.belog.billlog.controller.dto.response.SettlementRequestDetailResponse
 import org.com.belog.billlog.controller.dto.response.SettlementRequestListResponse
 import org.com.belog.global.annotation.LoginUserId
 import org.com.belog.global.openapi.CommonOpenApiExample
@@ -100,6 +101,67 @@ interface SettlementRequestSwagger {
         @Max(50)
         size: Int,
     ): ResponseEntity<CommonResponse<SettlementRequestListResponse>>
+
+    @Operation(
+        summary = "정산 요청 상세 내역 조회",
+        description =
+            "정산 요청 하나에 반영된 원본 거래를 최신순으로 조회합니다. 각 거래는 결제 내역의 부담분이며, " +
+                "현재 정산 요청과 같은 방향이면 SAME_AS_REQUEST, 반대 방향이면 OPPOSITE_TO_REQUEST입니다. " +
+                "cumulativeAmount는 오래된 거래부터 같은 방향은 더하고 반대 방향은 빼서 계산한 누적 금액이며, " +
+                "가장 최근 거래의 누적 금액은 최종 정산 금액과 같습니다. 완료된 정산 요청도 조회할 수 있고, " +
+                "정산 완료 이후 등록한 결제는 새 정산 요청의 거래로 조회됩니다. 결제자 본인 부담분은 포함하지 않습니다.",
+    )
+    @ApiResponses(
+        value = [
+            ApiResponse(
+                responseCode = "200",
+                description = "정산 요청 상세 내역 조회 성공",
+                useReturnTypeSchema = true,
+                content = [
+                    Content(
+                        mediaType = MediaType.APPLICATION_JSON_VALUE,
+                        examples = [ExampleObject(value = GET_SETTLEMENT_REQUEST_DETAIL_SUCCESS_EXAMPLE)],
+                    ),
+                ],
+            ),
+            ApiResponse(responseCode = "401", ref = CommonOpenApiResponse.AUTHENTICATION_REQUIRED),
+            ApiResponse(
+                responseCode = "403",
+                description = "정산 요청의 만남이 속한 그룹의 멤버가 아님",
+                content = [
+                    Content(
+                        mediaType = MediaType.APPLICATION_JSON_VALUE,
+                        schema = Schema(implementation = CommonResponse::class),
+                        examples = [
+                            ExampleObject(name = "그룹 멤버가 아님", ref = CommonOpenApiExample.NOT_GROUP_MEMBER),
+                        ],
+                    ),
+                ],
+            ),
+            ApiResponse(
+                responseCode = "404",
+                description = "정산 요청 또는 만남을 찾을 수 없음",
+                content = [
+                    Content(
+                        mediaType = MediaType.APPLICATION_JSON_VALUE,
+                        schema = Schema(implementation = CommonResponse::class),
+                        examples = [
+                            ExampleObject(name = "정산 요청 없음", value = NOT_FOUND_EXAMPLE),
+                            ExampleObject(name = "만남 없음", ref = CommonOpenApiExample.MEETING_NOT_FOUND),
+                        ],
+                    ),
+                ],
+            ),
+        ],
+    )
+    fun getSettlementRequestDetail(
+        @Parameter(hidden = true)
+        @LoginUserId
+        userId: Long,
+        @Parameter(description = "정산 요청 ID", example = "101", required = true)
+        @PathVariable
+        settlementRequestId: Long,
+    ): ResponseEntity<CommonResponse<SettlementRequestDetailResponse>>
 
     @Operation(
         summary = "정산 요청 완료 처리",
@@ -215,6 +277,9 @@ interface SettlementRequestSwagger {
 
 private const val GET_SETTLEMENT_REQUESTS_SUCCESS_EXAMPLE =
     """{"code":"BILL_LOG-S004","message":"정산 현황을 조회했습니다.","data":{"items":[{"settlementRequestId":101,"currency":"KRW","amount":7500,"sender":{"meetingParticipantId":32,"nickname":"바비","profileImageUrl":"https://example.com/profile.webp","isMe":false},"receiver":{"meetingParticipantId":31,"nickname":"정바미","profileImageUrl":null,"isMe":true,"bankAccount":{"bankCode":"KAKAO_BANK","bankName":"카카오뱅크","accountNumber":"3333012345678"}},"status":"PENDING","action":"SEND_REMINDER"},{"settlementRequestId":90,"currency":"USD","amount":12.50,"sender":{"meetingParticipantId":33,"nickname":"아랑","profileImageUrl":null,"isMe":false},"receiver":{"meetingParticipantId":32,"nickname":"바비","profileImageUrl":"https://example.com/profile.webp","isMe":false,"bankAccount":null},"status":"COMPLETED","action":"NONE"}],"nextCursor":null,"hasNext":false}}"""
+
+private const val GET_SETTLEMENT_REQUEST_DETAIL_SUCCESS_EXAMPLE =
+    """{"code":"BILL_LOG-S009","message":"정산 상세 내역을 조회했습니다.","data":{"settlementRequestId":101,"currency":"KRW","amount":8000,"status":"PENDING","transactions":[{"billId":57,"billTitle":"아랑이 카페","occurredAt":"2026-12-02T10:30:00Z","sender":{"meetingParticipantId":31,"nickname":"정바미","profileImageUrl":null,"isMe":true},"receiver":{"meetingParticipantId":32,"nickname":"바비","profileImageUrl":"https://example.com/profile.webp","isMe":false},"amount":5000,"direction":"OPPOSITE_TO_REQUEST","cumulativeAmount":8000},{"billId":55,"billTitle":"아랑이 카페","occurredAt":"2026-12-01T10:28:00Z","sender":{"meetingParticipantId":32,"nickname":"바비","profileImageUrl":"https://example.com/profile.webp","isMe":false},"receiver":{"meetingParticipantId":31,"nickname":"정바미","profileImageUrl":null,"isMe":true},"amount":13000,"direction":"SAME_AS_REQUEST","cumulativeAmount":13000}]}}"""
 
 private const val INVALID_CURSOR_EXAMPLE =
     """{"code":"BILL_LOG-E015","message":"정산 현황 커서가 올바르지 않습니다.","data":{"fieldErrors":[],"timestamp":"2026-09-30T00:00:00Z"}}"""
