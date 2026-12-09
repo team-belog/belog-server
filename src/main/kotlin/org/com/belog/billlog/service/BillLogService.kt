@@ -1,10 +1,12 @@
 package org.com.belog.billlog.service
 
 import org.com.belog.billlog.code.BillLogErrorCode
+import org.com.belog.billlog.domain.BillShare
 import org.com.belog.billlog.domain.CurrencyAmount
 import org.com.belog.billlog.domain.SettlementRequest
 import org.com.belog.billlog.domain.SettlementRequestStatus
 import org.com.belog.billlog.repository.BillRepository
+import org.com.belog.billlog.repository.BillShareRepository
 import org.com.belog.billlog.repository.SettlementRequestRepository
 import org.com.belog.billlog.service.result.BillDayResult
 import org.com.belog.billlog.service.result.BillListItemResult
@@ -12,8 +14,11 @@ import org.com.belog.billlog.service.result.BillListResult
 import org.com.belog.billlog.service.result.BillLogSummaryResult
 import org.com.belog.billlog.service.result.SettlementParticipantResult
 import org.com.belog.billlog.service.result.SettlementRequestAction
+import org.com.belog.billlog.service.result.SettlementRequestDetailResult
 import org.com.belog.billlog.service.result.SettlementRequestListItemResult
 import org.com.belog.billlog.service.result.SettlementRequestListResult
+import org.com.belog.billlog.service.result.SettlementTransactionDirection
+import org.com.belog.billlog.service.result.SettlementTransactionResult
 import org.com.belog.global.error.BusinessException
 import org.com.belog.global.time.atStartOfBusinessDay
 import org.com.belog.global.time.toBusinessDate
@@ -28,6 +33,7 @@ import org.com.belog.user.service.UserService
 import org.springframework.data.domain.PageRequest
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
+import java.math.BigDecimal
 import java.nio.charset.StandardCharsets
 import java.time.LocalDate
 import java.util.Base64
@@ -37,6 +43,7 @@ class BillLogService(
     private val meetingRepository: MeetingRepository,
     private val groupMemberFinder: GroupMemberFinder,
     private val billRepository: BillRepository,
+    private val billShareRepository: BillShareRepository,
     private val settlementRequestRepository: SettlementRequestRepository,
     private val userService: UserService,
 ) {
@@ -159,6 +166,44 @@ class BillLogService(
         )
     }
 
+    @Transactional(readOnly = true)
+    fun getSettlementRequestDetail(
+        settlementRequestId: Long,
+        userId: Long,
+    ): SettlementRequestDetailResult {
+        val settlementRequest =
+            settlementRequestRepository.findById(settlementRequestId).orElse(null)
+                ?: throw BusinessException(BillLogErrorCode.SETTLEMENT_REQUEST_NOT_FOUND)
+        findAccessibleMeeting(
+            meetingId = checkNotNull(settlementRequest.meeting.id) { "정산 요청 대상 만남의 ID가 없습니다." },
+            userId = userId,
+        )
+
+        val currency = settlementRequest.currency
+        var cumulativeAmount = BigDecimal.ZERO
+        val transactions =
+            billShareRepository
+                .findAllWithBillAndParticipantsBySettlementRequestId(settlementRequestId)
+                .map { share ->
+                    val direction = settlementRequest.directionOf(share)
+                    val amount = currency.normalize(share.amount)
+                    cumulativeAmount =
+                        when (direction) {
+                            SettlementTransactionDirection.SAME_AS_REQUEST -> cumulativeAmount + amount
+                            SettlementTransactionDirection.OPPOSITE_TO_REQUEST -> cumulativeAmount - amount
+                        }
+                    share.toTransactionResult(userId, amount, direction, currency.normalize(cumulativeAmount))
+                }.reversed()
+
+        return SettlementRequestDetailResult(
+            settlementRequestId = settlementRequestId,
+            currency = currency,
+            amount = currency.normalize(settlementRequest.amount),
+            status = settlementRequest.status,
+            transactions = transactions,
+        )
+    }
+
     private fun findAccessibleMeeting(
         meetingId: Long,
         userId: Long,
@@ -202,6 +247,37 @@ class BillLogService(
             receiverBankAccount = receiverUser.bankAccount?.takeIf { receiverUser.isActive },
             status = status,
             action = action,
+        )
+    }
+
+    private fun SettlementRequest.directionOf(share: BillShare): SettlementTransactionDirection {
+        val debtorId = share.participant.id
+        val creditorId = share.bill.payer.id
+        return when {
+            debtorId == sender.id && creditorId == receiver.id -> SettlementTransactionDirection.SAME_AS_REQUEST
+            debtorId == receiver.id && creditorId == sender.id -> SettlementTransactionDirection.OPPOSITE_TO_REQUEST
+            else -> error("정산 요청의 두 참여자 사이 거래가 아닙니다.")
+        }
+    }
+
+    private fun BillShare.toTransactionResult(
+        userId: Long,
+        amount: BigDecimal,
+        direction: SettlementTransactionDirection,
+        cumulativeAmount: BigDecimal,
+    ): SettlementTransactionResult {
+        val debtorUser = participant.groupMember.user
+        val creditorUser = bill.payer.groupMember.user
+
+        return SettlementTransactionResult(
+            billId = checkNotNull(bill.id) { "조회된 결제 내역의 ID가 없습니다." },
+            billTitle = bill.title,
+            occurredAt = checkNotNull(bill.createdAt) { "조회된 결제 내역의 생성 시각이 없습니다." },
+            sender = participant.toResult(debtorUser, debtorUser.id == userId),
+            receiver = bill.payer.toResult(creditorUser, creditorUser.id == userId),
+            amount = amount,
+            direction = direction,
+            cumulativeAmount = cumulativeAmount,
         )
     }
 

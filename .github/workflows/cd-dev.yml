@@ -10,13 +10,85 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  deploy:
-    name: Deploy to development
+  test:
+    name: Test the development revision
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - name: Set up Java 21
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v6
+        with:
+          cache-read-only: true
+
+      - name: Run tests
+        run: ./gradlew test --no-daemon
+
+  publish-image:
+    name: Build and publish Docker image
+    needs: test
     permissions:
       contents: read
       id-token: write
+    uses: ./.github/workflows/publish-image.yml
+    with:
+      environment: development
+
+  deploy:
+    name: Deploy to development
+    needs:
+      - test
+      - publish-image
+    if: always()
+    permissions:
+      contents: read
     uses: ./.github/workflows/deploy.yml
     with:
       environment: development
       spring-profile: dev
+      image-ref: ${{ needs.publish-image.outputs.image-ref }}
+      validation-result: ${{ needs.test.result }}
+      publish-result: ${{ needs.publish-image.result }}
     secrets: inherit
+
+  record-deployment:
+    name: Record verified development image
+    needs:
+      - publish-image
+      - deploy
+    runs-on: ubuntu-latest
+    permissions: {}
+    env:
+      IMAGE_REF: ${{ needs.publish-image.outputs.image-ref }}
+
+    steps:
+      - name: Write development deployment record
+        run: |
+          run_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          jq -n \
+            --arg source_sha "$GITHUB_SHA" \
+            --arg image_ref "$IMAGE_REF" \
+            --arg run_id "$GITHUB_RUN_ID" \
+            --arg run_attempt "$GITHUB_RUN_ATTEMPT" \
+            --arg run_url "$run_url" \
+            '$ARGS.named' > dev-deployment.json
+
+      - name: Upload development deployment record
+        uses: actions/upload-artifact@v7
+        with:
+          name: dev-deployment-${{ github.run_attempt }}
+          path: dev-deployment.json
+          if-no-files-found: error

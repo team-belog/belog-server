@@ -56,7 +56,7 @@ interface UserSwagger {
                         mediaType = MediaType.APPLICATION_JSON_VALUE,
                         schema = Schema(implementation = CommonResponse::class),
                         examples = [
-                            ExampleObject(name = "완료되지 않은 정산 요청 존재", value = UNSETTLED_SETTLEMENT_REQUEST_EXISTS_EXAMPLE),
+                            ExampleObject(name = "완료되지 않은 정산 요청 존재", ref = CommonOpenApiExample.UNSETTLED_SETTLEMENT_REQUEST_EXISTS),
                             ExampleObject(name = "이미 탈퇴한 사용자", value = ALREADY_WITHDRAWN_EXAMPLE),
                             ExampleObject(name = "탈퇴 처리 중 충돌", value = WITHDRAWAL_CONFLICT_EXAMPLE),
                         ],
@@ -159,7 +159,9 @@ interface UserSwagger {
                     Content(
                         mediaType = MediaType.APPLICATION_JSON_VALUE,
                         schema = Schema(implementation = CommonResponse::class),
-                        examples = [ExampleObject(value = USER_NOT_FOUND_EXAMPLE)],
+                        examples = [
+                            ExampleObject(name = "사용자 없음", ref = CommonOpenApiExample.USER_NOT_FOUND),
+                        ],
                     ),
                 ],
             ),
@@ -223,7 +225,9 @@ interface UserSwagger {
                     Content(
                         mediaType = MediaType.APPLICATION_JSON_VALUE,
                         schema = Schema(implementation = CommonResponse::class),
-                        examples = [ExampleObject(value = USER_NOT_FOUND_EXAMPLE)],
+                        examples = [
+                            ExampleObject(name = "사용자 없음", ref = CommonOpenApiExample.USER_NOT_FOUND),
+                        ],
                     ),
                 ],
             ),
@@ -306,7 +310,7 @@ interface UserSwagger {
                         mediaType = MediaType.APPLICATION_JSON_VALUE,
                         schema = Schema(implementation = CommonResponse::class),
                         examples = [
-                            ExampleObject(name = "사용자 없음", value = USER_NOT_FOUND_EXAMPLE),
+                            ExampleObject(name = "사용자 없음", ref = CommonOpenApiExample.USER_NOT_FOUND),
                             ExampleObject(name = "등록 계좌 없음", value = BANK_ACCOUNT_NOT_REGISTERED_EXAMPLE),
                         ],
                     ),
@@ -354,7 +358,7 @@ interface UserSwagger {
                         mediaType = MediaType.APPLICATION_JSON_VALUE,
                         schema = Schema(implementation = CommonResponse::class),
                         examples = [
-                            ExampleObject(name = "사용자 없음", value = USER_NOT_FOUND_EXAMPLE),
+                            ExampleObject(name = "사용자 없음", ref = CommonOpenApiExample.USER_NOT_FOUND),
                             ExampleObject(name = "등록 계좌 없음", value = BANK_ACCOUNT_NOT_REGISTERED_EXAMPLE),
                         ],
                     ),
@@ -458,7 +462,9 @@ interface UserSwagger {
                     Content(
                         mediaType = MediaType.APPLICATION_JSON_VALUE,
                         schema = Schema(implementation = CommonResponse::class),
-                        examples = [ExampleObject(value = USER_NOT_FOUND_EXAMPLE)],
+                        examples = [
+                            ExampleObject(name = "사용자 없음", ref = CommonOpenApiExample.USER_NOT_FOUND),
+                        ],
                     ),
                 ],
             ),
@@ -518,7 +524,9 @@ interface UserSwagger {
                     Content(
                         mediaType = MediaType.APPLICATION_JSON_VALUE,
                         schema = Schema(implementation = CommonResponse::class),
-                        examples = [ExampleObject(value = USER_NOT_FOUND_EXAMPLE)],
+                        examples = [
+                            ExampleObject(name = "사용자 없음", ref = CommonOpenApiExample.USER_NOT_FOUND),
+                        ],
                     ),
                 ],
             ),
@@ -619,9 +627,6 @@ private const val UNSUPPORTED_PROFILE_IMAGE_TYPE_EXAMPLE =
 private const val INVALID_PROFILE_IMAGE_SIZE_EXAMPLE =
     """{"code":"USER-E006","message":"프로필 이미지는 5MB 이하여야 합니다.","data":{"fieldErrors":[],"timestamp":"2026-09-14T00:00:00Z"}}"""
 
-private const val USER_NOT_FOUND_EXAMPLE =
-    """{"code":"USER-E001","message":"사용자를 찾을 수 없습니다.","data":{"fieldErrors":[],"timestamp":"2026-09-14T00:00:00Z"}}"""
-
 private const val BANK_ACCOUNT_NOT_REGISTERED_EXAMPLE =
     """{"code":"USER-E007","message":"등록된 계좌가 없습니다.","data":{"fieldErrors":[],"timestamp":"2026-09-28T00:00:00Z"}}"""
 
@@ -645,9 +650,6 @@ private const val NICKNAME_ALREADY_EXISTS_EXAMPLE =
 
 private const val ONBOARDING_ALREADY_COMPLETED_EXAMPLE =
     """{"code":"USER-E003","message":"이미 온보딩을 완료했습니다.","data":{"fieldErrors":[],"timestamp":"2026-09-15T00:00:00Z"}}"""
-
-private const val UNSETTLED_SETTLEMENT_REQUEST_EXISTS_EXAMPLE =
-    """{"code":"BILL_LOG-E023","message":"아직 정산이 완료되지 않았어요","data":{"fieldErrors":[],"timestamp":"2026-10-08T00:00:00Z"}}"""
 
 private const val ALREADY_WITHDRAWN_EXAMPLE =
     """{"code":"USER-E011","message":"이미 탈퇴한 사용자입니다.","data":{"fieldErrors":[],"timestamp":"2026-10-08T00:00:00Z"}}"""

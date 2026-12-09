@@ -28,6 +28,11 @@ interface PostLogPhotoRepository : JpaRepository<PostLogPhoto, Long> {
 
     fun existsByMeetingId(meetingId: Long): Boolean
 
+    @Query(FIND_ACTIVE_PHOTO_BY_ID_QUERY)
+    fun findActiveById(
+        @Param("photoId") photoId: Long,
+    ): PostLogPhoto?
+
     @Lock(LockModeType.PESSIMISTIC_READ)
     @Query(FIND_ACTIVE_PHOTO_BY_ID_QUERY)
     fun findByIdForShare(

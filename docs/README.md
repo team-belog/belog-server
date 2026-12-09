@@ -1,0 +1,47 @@
+# BELOG 백엔드 문서
+
+BELOG는 모임 일정 조율과 장소 계획, 정산, 사진과 회고를 지원하는 서비스입니다. `belog-server`는 Kotlin과 Java 21을 사용하는 Spring Boot 애플리케이션입니다.
+
+## 개발 시작점
+
+- [저장소 작업 지침](../AGENTS.md)
+- [구현 및 테스트 규칙](development.md)
+- [의존성과 Gradle 태스크](../build.gradle)
+- [애플리케이션 설정](../src/main/resources/application.yaml)과 [환경 변수 예시](../.env.example)
+- [개발 CI 워크플로](../.github/workflows/ci-dev.yml)
+- [AWS 인프라 관리](aws-infrastructure.md)
+
+## 배포
+
+[개발 배포](../.github/workflows/cd-dev.yml)에서 [이미지를 빌드해 ECR에 게시](../.github/workflows/publish-image.yml)합니다. [공통 배포 워크플로](../.github/workflows/deploy.yml)는 digest가 포함된 이미지 주소를 받아 [EC2에서 Blue/Green 배포](../deploy/deploy-inactive.sh)를 실행합니다.
+
+개발 배포는 이미지를 빌드하기 전에 같은 `develop` 커밋으로 `./gradlew test`를 실행합니다. 배포와 활성화된 모니터링 설정이 모두 성공하면 해당 Actions 실행의 `dev-deployment-<실행 시도 번호>` 아티팩트에 소스 커밋 SHA, ECR 이미지 digest를 포함한 주소, 실행 링크를 기록합니다. 앱이 전환됐더라도 모니터링 설정이 실패하면 운영 승격 기록을 만들지 않습니다. 아티팩트 보관 기간은 저장소 설정을 따릅니다.
+
+[운영 PR 검사](../.github/workflows/ci-prod.yml)는 같은 저장소의 `develop → main` PR에서 현재 소스 커밋의 성공한 개발 배포 실행과 이미지 기록을 확인합니다. 개발 배포가 진행 중이면 완료 후 PR 검사를 다시 실행합니다. `Record verified promotion` 작업이 실행 시도별 아티팩트에 검증된 이미지 주소와 개발 배포 링크를 저장한 뒤 PR을 머지합니다.
+
+[운영 배포](../.github/workflows/cd-prod.yml)는 `develop → main` PR이 머지될 때 머지 전에 작성된 승격 기록과 해당 PR 검사 시도의 성공 여부를 확인합니다. 머지 뒤 PR 검사를 다시 실행해도 이전 시도의 기록을 읽을 수 있습니다. 머지 결과의 Docker 빌드 입력과 개발에서 검증한 커밋의 입력이 일치하면, 그 기록의 digest로 이미지를 가져와 배포합니다. 운영 EC2에는 해당 ECR 저장소를 읽을 권한이 필요합니다. 배포가 성공하면 운영 Actions 실행 요약에 소스 커밋 SHA, 배포한 이미지 주소, 개발 배포 검증 링크가 남습니다. 개발 테스트나 운영 승격 검증이 실패하면 서버 배포를 건너뛰고 Slack에 실패 단계를 알립니다.
+
+## 공통 코드
+
+| 영역 | 위치 |
+| --- | --- |
+| 애플리케이션 시작 | [BelogApplication.kt](../src/main/kotlin/org/com/belog/BelogApplication.kt) |
+| Spring 공통 설정 | [global/config](../src/main/kotlin/org/com/belog/global/config) |
+| 인증·인가 설정 | [SecurityConfig.kt](../src/main/kotlin/org/com/belog/auth/config/SecurityConfig.kt) |
+| API 명세 | [global/openapi](../src/main/kotlin/org/com/belog/global/openapi) |
+| 공통 응답과 오류 처리 | [global/response](../src/main/kotlin/org/com/belog/global/response), [GlobalExceptionHandler.kt](../src/main/kotlin/org/com/belog/global/error/GlobalExceptionHandler.kt) |
+| 데이터베이스 스키마 변경 | [Flyway 마이그레이션](../src/main/resources/db/migration) |
+
+## 기능별 코드와 테스트
+
+| 기능 | 구현 | 테스트 |
+| --- | --- | --- |
+| [인증](auth.md) | [auth](../src/main/kotlin/org/com/belog/auth) | [auth](../src/test/kotlin/org/com/belog/auth) |
+| [사용자](user.md) | [user](../src/main/kotlin/org/com/belog/user) | [user](../src/test/kotlin/org/com/belog/user) |
+| [그룹](group.md) | [group](../src/main/kotlin/org/com/belog/group) | [group](../src/test/kotlin/org/com/belog/group) |
+| [모임](meeting.md) | [meeting](../src/main/kotlin/org/com/belog/meeting) | [meeting](../src/test/kotlin/org/com/belog/meeting) |
+| [홈](home.md) | [home](../src/main/kotlin/org/com/belog/home) | [home](../src/test/kotlin/org/com/belog/home) |
+| [Pre-log](prelog.md) | [prelog](../src/main/kotlin/org/com/belog/prelog) | [prelog](../src/test/kotlin/org/com/belog/prelog) |
+| [Bill-log](billlog.md) | [billlog](../src/main/kotlin/org/com/belog/billlog) | [billlog](../src/test/kotlin/org/com/belog/billlog) |
+| [Post-log](postlog.md) | [postlog](../src/main/kotlin/org/com/belog/postlog) | [postlog](../src/test/kotlin/org/com/belog/postlog) |
+| [알림](notification.md) | [notification](../src/main/kotlin/org/com/belog/notification) | [notification](../src/test/kotlin/org/com/belog/notification) |

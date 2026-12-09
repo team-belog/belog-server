@@ -1,0 +1,20 @@
+# 알림
+
+알림 기능은 앱 내 알림함과 FCM 푸시 발송을 담당합니다. [NotificationController](../src/main/kotlin/org/com/belog/notification/controller/NotificationController.kt)는 `/api/v1/notifications` 아래에서 알림 목록·읽음 처리, 푸시 설정, 기기 등록·해제를 처리합니다.
+
+## 생성과 조회
+
+- [NotificationService](../src/main/kotlin/org/com/belog/notification/service/NotificationService.kt)는 활성 수신자에 대한 알림과 발송 Outbox를 같은 트랜잭션에서 저장합니다. 중복 방지 키를 기준으로 이미 생성된 알림이나 Outbox는 다시 만들지 않습니다. 푸시 수신 설정은 발송 시점에 적용되므로, 푸시를 끈 사용자도 앱에서 알림을 확인할 수 있습니다.
+- [NotificationQueryService](../src/main/kotlin/org/com/belog/notification/service/NotificationQueryService.kt)는 로그인한 사용자의 알림만 조회합니다. 읽음 처리도 수신자가 일치하는 알림에 적용합니다. [홈](home.md)은 미확인 알림 유무를 이 조회 서비스에서 가져옵니다.
+- [NotificationDeviceService](../src/main/kotlin/org/com/belog/notification/service/NotificationDeviceService.kt)는 사용자와 기기 ID로 등록을 관리합니다. 같은 FCM 토큰이 다른 활성 등록에서 쓰이면 기존 등록을 비활성화합니다. 기능별 예약 리마인드는 [NotificationReminderRunner](../src/main/kotlin/org/com/belog/notification/worker/NotificationReminderRunner.kt)를 통해 실행합니다.
+
+## 발송과 재시도
+
+- [NotificationOutboxWorker](../src/main/kotlin/org/com/belog/notification/worker/NotificationOutboxWorker.kt)는 오래 처리 중이던 항목을 대기로 되돌린 뒤 발송 대기 항목을 가져옵니다. [NotificationOutboxRepositoryCustomImpl](../src/main/kotlin/org/com/belog/notification/repository/NotificationOutboxRepositoryCustomImpl.kt)은 `FOR UPDATE SKIP LOCKED`로 여러 워커가 같은 항목을 동시에 가져가지 않도록 합니다.
+- [NotificationOutboxProcessingService](../src/main/kotlin/org/com/belog/notification/service/NotificationOutboxProcessingService.kt)에서 수신자가 비활성 상태이거나 푸시를 껐거나 활성 기기가 없으면 발송을 건너뜁니다. 한 기기라도 성공하면 발송 성공으로 기록하고, 성공 없이 재시도 가능한 실패가 있으면 시도 한도 안에서 대기 시간을 늘려 다시 시도합니다. 무효 토큰은 비활성화합니다.
+
+## 검증 경로
+
+- [NotificationServiceIntegrationTest](../src/test/kotlin/org/com/belog/notification/service/NotificationServiceIntegrationTest.kt)에서 앱 내 알림 저장, 읽음 처리, 중복 방지와 Outbox 생성을 확인합니다.
+- [NotificationOutboxClaimConcurrencyTest](../src/test/kotlin/org/com/belog/notification/service/NotificationOutboxClaimConcurrencyTest.kt)와 [NotificationOutboxProcessingServiceTest](../src/test/kotlin/org/com/belog/notification/service/NotificationOutboxProcessingServiceTest.kt)에서 동시 선점과 발송 상태 전이를 검증합니다.
+- [NotificationDeviceServiceTest](../src/test/kotlin/org/com/belog/notification/service/NotificationDeviceServiceTest.kt)에서 기기 등록 및 동일 토큰의 중복 등록 처리를 확인합니다.
