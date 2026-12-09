@@ -10,13 +10,25 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  deploy:
-    name: Deploy to development
+  publish-image:
+    name: Build and publish Docker image
     permissions:
       contents: read
       id-token: write
+    uses: ./.github/workflows/publish-image.yml
+    with:
+      environment: development
+
+  deploy:
+    name: Deploy to development
+    needs: publish-image
+    if: always()
+    permissions:
+      contents: read
     uses: ./.github/workflows/deploy.yml
     with:
       environment: development
       spring-profile: dev
+      image-ref: ${{ needs.publish-image.outputs.image-ref }}
+      publish-result: ${{ needs.publish-image.result }}
     secrets: inherit

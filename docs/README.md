@@ -10,6 +10,10 @@ BELOG는 모임 일정 조율과 장소 계획, 정산, 사진과 회고를 지�
 - [애플리케이션 설정](../src/main/resources/application.yaml)과 [환경 변수 예시](../.env.example)
 - [CI 워크플로](../.github/workflows/ci.yml)
 
+## 배포
+
+[개발 배포](../.github/workflows/cd-dev.yml)와 [운영 배포](../.github/workflows/cd-prod.yml)는 각 브랜치의 변경으로 [이미지를 빌드해 ECR에 게시](../.github/workflows/publish-image.yml)합니다. [공통 배포 워크플로](../.github/workflows/deploy.yml)는 빌드가 반환한 이미지 digest를 받아 [EC2에서 Blue/Green 배포](../deploy/deploy-inactive.sh)를 실행합니다.
+
 ## 공통 코드
 
 | 영역 | 위치 |
