@@ -14,6 +14,8 @@ BELOG는 모임 일정 조율과 장소 계획, 정산, 사진과 회고를 지�
 
 [개발 배포](../.github/workflows/cd-dev.yml)와 [운영 배포](../.github/workflows/cd-prod.yml)는 각 브랜치의 변경으로 [이미지를 빌드해 ECR에 게시](../.github/workflows/publish-image.yml)합니다. [공통 배포 워크플로](../.github/workflows/deploy.yml)는 빌드가 반환한 이미지 digest를 받아 [EC2에서 Blue/Green 배포](../deploy/deploy-inactive.sh)를 실행합니다.
 
+개발 배포는 이미지를 빌드하기 전에 같은 `develop` 커밋으로 `./gradlew test`를 실행합니다. 배포에 성공하면 해당 Actions 실행의 `dev-deployment-<실행 시도 번호>` 아티팩트에 소스 커밋 SHA, ECR 이미지 digest를 포함한 주소, 실행 링크를 기록합니다. 아티팩트 보관 기간은 저장소 설정을 따릅니다.
+
 ## 공통 코드
 
 | 영역 | 위치 |
