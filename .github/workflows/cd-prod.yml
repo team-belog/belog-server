@@ -56,8 +56,11 @@ jobs:
           artifact_name="production-promotion-$PR_NUMBER-$SOURCE_SHA"
           artifact=$(gh api --method GET "repos/$GITHUB_REPOSITORY/actions/artifacts" --paginate \
             -f name="$artifact_name" -F per_page=100 \
-            | jq -rs --arg merged_at "$MERGED_AT" '
-                [.[].artifacts[] | select(.expired == false and .created_at <= $merged_at)]
+            | jq -rs --arg merged_at "$MERGED_AT" --argjson repository_id "$GITHUB_REPOSITORY_ID" \
+                --arg sha "$SOURCE_SHA" '
+                [.[].artifacts[] | select(.expired == false and .created_at <= $merged_at
+                  and .workflow_run.head_repository_id == $repository_id
+                  and .workflow_run.head_sha == $sha and .workflow_run.head_branch == "develop")]
                 | max_by([.created_at, .id]) | select(. != null) | [.id, .workflow_run.id] | @tsv
               ')
           if [[ -z "$artifact" ]]; then
@@ -67,7 +70,9 @@ jobs:
 
           read -r artifact_id pr_run_id <<< "$artifact"
           if ! pr_run_attempt=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$pr_run_id" \
-            | jq -er 'select(.event == "pull_request" and .head_branch == "develop" and .conclusion == "success")
+            | jq -er --arg repository "$GITHUB_REPOSITORY" --arg sha "$SOURCE_SHA" '
+                select(.event == "pull_request" and .head_branch == "develop" and .conclusion == "success"
+                  and .head_repository.full_name == $repository and .head_sha == $sha)
                 | select((.path | split("@")[0]) == ".github/workflows/ci-prod.yml") | .run_attempt'); then
             echo "::error::The promotion record is not from a successful production PR check."
             exit 1
