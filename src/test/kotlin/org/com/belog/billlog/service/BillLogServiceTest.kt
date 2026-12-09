@@ -13,8 +13,10 @@ import org.com.belog.billlog.repository.BillRepository
 import org.com.belog.billlog.repository.BillShareRepository
 import org.com.belog.billlog.repository.SettlementRequestRepository
 import org.com.belog.billlog.service.result.SettlementRequestAction
+import org.com.belog.billlog.service.result.SettlementTransactionDirection
 import org.com.belog.global.config.JpaAuditingConfig
 import org.com.belog.global.error.BusinessException
+import org.com.belog.group.code.GroupErrorCode
 import org.com.belog.group.domain.Group
 import org.com.belog.group.domain.GroupMember
 import org.com.belog.group.domain.InviteCode
@@ -381,6 +383,88 @@ class BillLogServiceTest {
         assertFalse(secondPage.hasNext)
     }
 
+    @Test
+    fun `정산 요청 상세 내역은 현재 요청 방향 기준으로 원본 거래와 누적 금액을 최신순으로 반환한다`() {
+        val context = saveMeetingContext()
+        val me = context.firstParticipant
+        val other = context.secondParticipant
+        val firstBill = saveBill(context, me, "첫 번째 결제", 13_000L)
+        val secondBill = saveBill(context, other, "두 번째 결제", 5_000L)
+        val thirdBill = saveBill(context, other, "세 번째 결제", 10_000L)
+        updateBillCreatedAt(firstBill, Instant.parse("2026-09-23T10:00:00Z"))
+        updateBillCreatedAt(secondBill, Instant.parse("2026-09-23T11:00:00Z"))
+        updateBillCreatedAt(thirdBill, Instant.parse("2026-09-24T10:00:00Z"))
+        val request = saveSettlementRequest(firstBill, other, 13_000L, 0)
+        offsetSettlementRequest(request, secondBill, me, 5_000L)
+        offsetSettlementRequest(request, thirdBill, me, 10_000L)
+        entityManager.clear()
+
+        val result =
+            billLogService.getSettlementRequestDetail(
+                settlementRequestId = requireNotNull(request.id),
+                userId = requireNotNull(context.firstMember.user.id),
+            )
+
+        assertEquals(BigDecimal.valueOf(2_000L), result.amount)
+        assertEquals(listOf(thirdBill.id, secondBill.id, firstBill.id), result.transactions.map { it.billId })
+        assertEquals(
+            listOf(
+                SettlementTransactionDirection.SAME_AS_REQUEST,
+                SettlementTransactionDirection.SAME_AS_REQUEST,
+                SettlementTransactionDirection.OPPOSITE_TO_REQUEST,
+            ),
+            result.transactions.map { it.direction },
+        )
+        assertEquals(
+            listOf(BigDecimal.valueOf(2_000L), BigDecimal.valueOf(-8_000L), BigDecimal.valueOf(-13_000L)),
+            result.transactions.map { it.cumulativeAmount },
+        )
+        assertTrue(
+            result.transactions
+                .first()
+                .sender.isMe,
+        )
+        assertFalse(
+            result.transactions
+                .first()
+                .receiver.isMe,
+        )
+    }
+
+    @Test
+    fun `완료된 정산 요청과 이후 새 정산 요청의 상세 내역은 각자 연결된 거래만 반환한다`() {
+        val context = saveMeetingContext()
+        val completedBill = saveBill(context, context.firstParticipant, "완료된 결제", 10_000L)
+        val nextBill = saveBill(context, context.firstParticipant, "다음 결제", 3_000L)
+        val completedRequest = saveSettlementRequest(completedBill, context.secondParticipant, 10_000L, 0, completed = true)
+        val nextRequest = saveSettlementRequest(nextBill, context.secondParticipant, 3_000L, 0)
+        val userId = requireNotNull(context.firstMember.user.id)
+
+        val completedResult = billLogService.getSettlementRequestDetail(requireNotNull(completedRequest.id), userId)
+        val nextResult = billLogService.getSettlementRequestDetail(requireNotNull(nextRequest.id), userId)
+
+        assertEquals(SettlementRequestStatus.COMPLETED, completedResult.status)
+        assertEquals(listOf(completedBill.id), completedResult.transactions.map { it.billId })
+        assertEquals(listOf(BigDecimal.valueOf(10_000L)), completedResult.transactions.map { it.cumulativeAmount })
+        assertEquals(listOf(nextBill.id), nextResult.transactions.map { it.billId })
+        assertEquals(listOf(BigDecimal.valueOf(3_000L)), nextResult.transactions.map { it.cumulativeAmount })
+    }
+
+    @Test
+    fun `그룹 멤버가 아니면 정산 요청 상세 내역을 조회할 수 없다`() {
+        val context = saveMeetingContext()
+        val bill = saveBill(context, context.firstParticipant, "결제", 10_000L)
+        val request = saveSettlementRequest(bill, context.secondParticipant, 10_000L, 0)
+        val outsider = saveCompletedUser("outsider-subject", "외부인")
+
+        val exception =
+            assertFailsWith<BusinessException> {
+                billLogService.getSettlementRequestDetail(requireNotNull(request.id), requireNotNull(outsider.id))
+            }
+
+        assertEquals(GroupErrorCode.NOT_GROUP_MEMBER, exception.errorCode)
+    }
+
     private fun getSettlementRequestPage(
         context: MeetingContext,
         cursor: String?,
@@ -484,6 +568,30 @@ class BillLogServiceTest {
             ),
         )
         return savedRequest
+    }
+
+    private fun offsetSettlementRequest(
+        request: SettlementRequest,
+        bill: Bill,
+        debtor: MeetingParticipant,
+        amount: Long,
+    ) {
+        request.offset(
+            debtor = debtor,
+            creditor = bill.payer,
+            debtAmount = BigDecimal.valueOf(amount),
+            offsetAt = Instant.parse("2026-09-30T00:00:00Z"),
+        )
+        settlementRequestRepository.saveAndFlush(request)
+        billShareRepository.saveAndFlush(
+            BillShare.create(
+                bill = bill,
+                participant = debtor,
+                amount = BigDecimal.valueOf(amount),
+                allocationOrder = 0,
+                settlementRequest = request,
+            ),
+        )
     }
 
     private fun updateBillCreatedAt(
