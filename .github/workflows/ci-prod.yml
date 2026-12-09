@@ -44,7 +44,6 @@ jobs:
       - name: Upload verified promotion
         uses: actions/upload-artifact@v7
         with:
-          name: production-promotion-${{ env.PR_NUMBER }}-${{ env.SOURCE_SHA }}
+          name: production-promotion-${{ env.PR_NUMBER }}-${{ env.SOURCE_SHA }}-${{ github.run_attempt }}
           path: production-promotion.json
           if-no-files-found: error
-          overwrite: true

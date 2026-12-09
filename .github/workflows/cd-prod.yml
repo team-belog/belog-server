@@ -53,28 +53,46 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          artifact_name="production-promotion-$PR_NUMBER-$SOURCE_SHA"
-          artifact=$(gh api --method GET "repos/$GITHUB_REPOSITORY/actions/artifacts" --paginate \
-            -f name="$artifact_name" -F per_page=100 \
-            | jq -rs --arg merged_at "$MERGED_AT" --argjson repository_id "$GITHUB_REPOSITORY_ID" \
-                --arg sha "$SOURCE_SHA" '
-                [.[].artifacts[] | select(.expired == false and .created_at <= $merged_at
-                  and .workflow_run.head_repository_id == $repository_id
-                  and .workflow_run.head_sha == $sha and .workflow_run.head_branch == "develop")]
-                | max_by([.created_at, .id]) | select(. != null) | [.id, .workflow_run.id] | @tsv
+          artifact_prefix="production-promotion-$PR_NUMBER-$SOURCE_SHA-"
+          # GitHub can omit PR associations from workflow runs after the PR is merged.
+          runs=$(gh api --method GET "repos/$GITHUB_REPOSITORY/actions/workflows/ci-prod.yml/runs" --paginate \
+            -f branch=develop -f event=pull_request -f head_sha="$SOURCE_SHA" -F per_page=100 \
+            | jq -rs --arg merged_at "$MERGED_AT" --arg repository "$GITHUB_REPOSITORY" --arg sha "$SOURCE_SHA" '
+                [.[].workflow_runs[] | select(.created_at <= $merged_at and .head_repository.full_name == $repository
+                  and .head_sha == $sha)]
+                | sort_by([.created_at, .id]) | reverse | .[].id
               ')
-          if [[ -z "$artifact" ]]; then
-            echo "::error::PR #$PR_NUMBER has no verified promotion record for $SOURCE_SHA created before merging."
-            exit 1
-          fi
 
-          read -r artifact_id pr_run_id <<< "$artifact"
-          if ! pr_run_attempt=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$pr_run_id" \
-            | jq -er --arg repository "$GITHUB_REPOSITORY" --arg sha "$SOURCE_SHA" '
-                select(.event == "pull_request" and .head_branch == "develop" and .conclusion == "success"
-                  and .head_repository.full_name == $repository and .head_sha == $sha)
-                | select((.path | split("@")[0]) == ".github/workflows/ci-prod.yml") | .run_attempt'); then
-            echo "::error::The promotion record is not from a successful production PR check."
+          promotion_found=false
+          while IFS= read -r pr_run_id && [[ -n "$pr_run_id" ]]; do
+            artifacts=$(gh api --method GET "repos/$GITHUB_REPOSITORY/actions/runs/$pr_run_id/artifacts" --paginate \
+              -F per_page=100 \
+              | jq -rs --arg prefix "$artifact_prefix" --arg merged_at "$MERGED_AT" \
+                  --argjson repository_id "$GITHUB_REPOSITORY_ID" --arg sha "$SOURCE_SHA" --argjson run_id "$pr_run_id" '
+                  [.[].artifacts[] | select(.expired == false and .created_at <= $merged_at
+                    and .workflow_run.id == $run_id and .workflow_run.head_repository_id == $repository_id
+                    and .workflow_run.head_sha == $sha and .workflow_run.head_branch == "develop")
+                    | select(.name | startswith($prefix))
+                    | (.name | ltrimstr($prefix) | select(test("^[1-9][0-9]*$"))) as $attempt
+                    | {id, created_at, attempt: $attempt}]
+                  | sort_by([.created_at, .id]) | reverse | .[] | [.id, .attempt] | @tsv
+                ')
+            while IFS=$'\t' read -r artifact_id pr_run_attempt && [[ -n "$artifact_id" ]]; do
+              attempt=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$pr_run_id/attempts/$pr_run_attempt")
+              if jq -e --arg repository "$GITHUB_REPOSITORY" --arg sha "$SOURCE_SHA" \
+                --argjson run_id "$pr_run_id" --argjson run_attempt "$pr_run_attempt" '
+                  .id == $run_id and .run_attempt == $run_attempt and .event == "pull_request" and .head_branch == "develop"
+                    and .conclusion == "success" and .head_repository.full_name == $repository and .head_sha == $sha
+                    and ((.path | split("@")[0]) == ".github/workflows/ci-prod.yml")
+                ' <<< "$attempt" >/dev/null; then
+                promotion_found=true
+                break 2
+              fi
+            done <<< "$artifacts"
+          done <<< "$runs"
+
+          if [[ "$promotion_found" != true ]]; then
+            echo "::error::PR #$PR_NUMBER has no verified promotion record for $SOURCE_SHA created before merging."
             exit 1
           fi
 
@@ -85,7 +103,7 @@ jobs:
           if ! record=$(jq -er --arg pr "$PR_NUMBER" --arg sha "$SOURCE_SHA" \
             --arg attempt "$pr_run_attempt" --arg run_url_prefix "$run_url_prefix" '
               select(.pr_number == $pr and .source_sha == $sha and .pr_run_attempt == $attempt)
-              | select(.image_ref | strings | test("^[a-z0-9.-]+/[a-z0-9._/-]+@sha256:[a-f0-9]{64}$"))
+              | select(.image_ref | strings | test("^[0-9]{12}[.]dkr[.]ecr[.][a-z0-9-]+[.]amazonaws[.]com/[a-z0-9._/-]+@sha256:[a-f0-9]{64}$"))
               | select(.dev_run_url | strings | startswith($run_url_prefix) and (ltrimstr($run_url_prefix) | test("^[0-9]+$")))
               | [.image_ref, .dev_run_url] | @tsv
             ' "$record_dir/production-promotion.json"); then
@@ -99,6 +117,7 @@ jobs:
   deploy:
     name: Deploy to production
     needs: resolve-promotion
+    if: always() && needs.resolve-promotion.result != 'skipped'
     permissions:
       contents: read
     uses: ./.github/workflows/deploy.yml
@@ -107,6 +126,7 @@ jobs:
       spring-profile: prod
       image-ref: ${{ needs.resolve-promotion.outputs.image-ref }}
       deployment-ref: ${{ github.event.pull_request.merge_commit_sha }}
+      validation-result: ${{ needs.resolve-promotion.result }}
     secrets: inherit
 
   record-deployment:

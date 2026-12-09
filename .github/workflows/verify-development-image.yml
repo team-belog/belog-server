@@ -53,7 +53,8 @@ jobs:
           if ! image_ref=$(jq -er --arg sha "$SOURCE_SHA" --arg id "$run_id" \
             --arg attempt "$run_attempt" --arg url "$run_url" '
               select(.source_sha == $sha and .run_id == $id and .run_attempt == $attempt and .run_url == $url)
-              | .image_ref | strings | select(test("^[a-z0-9.-]+/[a-z0-9._/-]+@sha256:[a-f0-9]{64}$"))
+              | .image_ref | strings
+              | select(test("^[0-9]{12}[.]dkr[.]ecr[.][a-z0-9-]+[.]amazonaws[.]com/[a-z0-9._/-]+@sha256:[a-f0-9]{64}$"))
             ' "$record_dir/dev-deployment.json"); then
             echo "::error::The development deployment record does not match commit $SOURCE_SHA and run $run_id attempt $run_attempt, or has an invalid image reference."
             exit 1

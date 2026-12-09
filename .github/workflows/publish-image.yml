@@ -64,6 +64,6 @@ jobs:
         with:
           context: .
           push: true
-          tags: ${{ steps.image.outputs.repository }}:sha-${{ github.sha }}
+          tags: ${{ steps.image.outputs.repository }}:sha-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
           cache-from: type=gha
           cache-to: type=gha,mode=max

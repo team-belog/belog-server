@@ -4,7 +4,7 @@ Terraform으로 서울 리전의 기존 BELOG AWS 리소스를 가져오고 이�
 
 ## 상태와 접근 준비
 
-- GitHub의 개발·운영 Environment는 같은 AWS 계정과 서울 리전의 `belog-server` ECR 저장소를 사용합니다. 두 환경이 공유하는 ECR은 `shared`의 Terraform 상태에 한 번만 등록합니다. 배포 설정은 [deploy.yml](../.github/workflows/deploy.yml)에서 확인할 수 있습니다.
+- GitHub의 개발·운영 Environment는 같은 AWS 계정과 서울 리전의 `belog-server` ECR 저장소를 사용합니다. 두 환경이 공유하는 ECR은 `shared`의 Terraform 상태에 한 번만 등록합니다. 개발 환경에서만 [publish-image.yml](../.github/workflows/publish-image.yml)로 이미지를 게시하고, [cd-prod.yml](../.github/workflows/cd-prod.yml)은 `develop → main` PR 머지 후 개발에서 검증한 이미지를 사용합니다. [공통 배포 워크플로](../.github/workflows/deploy.yml)는 각 Environment의 `AWS_ROLE_ARN`에 있는 계정, `AWS_REGION`, `ECR_REPOSITORY`에 해당하는 ECR에 로그인합니다. `production` Environment는 `main` 브랜치를 허용합니다.
 - Terraform 1.10 이상과 2.0 미만을 사용합니다. Terraform을 실행할 계정에 이관 대상 AWS 리소스 조회와 상태 버킷의 객체 및 잠금 파일 접근 권한을 준비합니다. `aws sts get-caller-identity`로 현재 AWS 계정과 역할을 확인할 수 있습니다.
 - 버전 관리와 암호화가 설정된 Terraform 전용 S3 버킷을 준비합니다. [백엔드 설정 예시](../infra/aws/shared/backend.s3.tfbackend.example)의 버킷 이름과 리전을 실제 값으로 바꿀 수 있습니다. 구성에서 상태 경로와 S3 잠금을 지정합니다.
 
@@ -46,13 +46,15 @@ terraform -chdir="$root" state list
 terraform -chdir="$root" plan -detailed-exitcode
 ```
 
-RDS 상태가 `available`인지, 개발·운영 EC2의 인스턴스 프로파일이 연결돼 있는지, Elastic IP가 배포 호스트와 일치하는지, API 헬스 체크가 정상인지 확인합니다. 이후 개발·운영 CD에서 AWS 인증과 ECR 이미지 게시 단계의 성공을 확인합니다.
+RDS 상태가 `available`인지, 개발·운영 EC2의 인스턴스 프로파일이 연결돼 있는지, Elastic IP가 배포 호스트와 일치하는지, API 헬스 체크가 정상인지 확인합니다. 이후 개발 CD에서 AWS 인증과 ECR 이미지 게시가 성공하는지 확인하고, 운영 CD에서 개발 배포 기록의 digest와 같은 이미지를 가져오는지 확인합니다.
 
 ## 공유 리소스
 
 ### ECR
 
 기존 `belog-server` 저장소와 이미지 수명 주기 정책을 공유 상태에서 관리합니다. [ecr.tf](../infra/aws/shared/ecr.tf) · [ecr-lifecycle.tf](../infra/aws/shared/ecr-lifecycle.tf)
+
+이미지는 `sha-<커밋 SHA>-<Actions 실행 ID>-<실행 시도 번호>`로 태그하므로 같은 커밋을 다시 빌드해도 이전 이미지의 태그가 유지됩니다. ECR 정책은 `sha-` 태그가 붙은 이미지 중 최신 30개를 보존하므로, 이전 릴리스 재배포나 롤백 전에 해당 digest가 ECR에 남아 있는지 확인합니다. [수명 주기 정책](../infra/aws/shared/ecr-lifecycle-policy.json)
 
 ### GitHub Actions 배포 역할
 

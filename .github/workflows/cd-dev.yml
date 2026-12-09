@@ -52,7 +52,7 @@ jobs:
     needs:
       - test
       - publish-image
-    if: always() && needs.test.result == 'success'
+    if: always()
     permissions:
       contents: read
     uses: ./.github/workflows/deploy.yml
@@ -60,6 +60,7 @@ jobs:
       environment: development
       spring-profile: dev
       image-ref: ${{ needs.publish-image.outputs.image-ref }}
+      validation-result: ${{ needs.test.result }}
       publish-result: ${{ needs.publish-image.result }}
     secrets: inherit
 
