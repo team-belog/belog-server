@@ -20,4 +20,23 @@ interface BillShareRepository : JpaRepository<BillShare, Long> {
     fun findAllWithParticipantAndUserByBillId(
         @Param("billId") billId: Long,
     ): List<BillShare>
+
+    @Query(
+        """
+        SELECT share
+        FROM BillShare share
+        JOIN FETCH share.bill bill
+        JOIN FETCH bill.payer payer
+        JOIN FETCH payer.groupMember payerGroupMember
+        JOIN FETCH payerGroupMember.user
+        JOIN FETCH share.participant participant
+        JOIN FETCH participant.groupMember participantGroupMember
+        JOIN FETCH participantGroupMember.user
+        WHERE share.settlementRequest.id = :settlementRequestId
+        ORDER BY bill.createdAt ASC, share.id ASC
+        """,
+    )
+    fun findAllWithBillAndParticipantsBySettlementRequestId(
+        @Param("settlementRequestId") settlementRequestId: Long,
+    ): List<BillShare>
 }
