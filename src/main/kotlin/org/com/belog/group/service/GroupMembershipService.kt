@@ -26,6 +26,7 @@ class GroupMembershipService(
     private val userRepository: UserRepository,
     private val groupMemberRepository: GroupMemberRepository,
     private val groupMemberFinder: GroupMemberFinder,
+    private val groupMemberReader: GroupMemberReader,
     private val userService: UserService,
     private val notificationService: NotificationService,
 ) {
@@ -38,22 +39,10 @@ class GroupMembershipService(
         validateGroupMember(groupId, userId)
 
         val normalizedQuery = query?.trim().orEmpty()
-        val members =
-            if (normalizedQuery.isEmpty()) {
-                groupMemberRepository.findAllWithUserByGroupId(groupId)
-            } else {
-                groupMemberRepository.searchAllWithUserByGroupId(groupId, normalizedQuery)
-            }
-
-        return members.sortedBy { member -> member.user.id != userId }.map { member ->
-            val memberUser = member.user
-            GroupMemberResult(
-                groupMemberId = requireNotNull(member.id),
-                nickname = userService.resolveDisplayNickname(memberUser),
-                profileImageUrl = userService.resolveProfileImageUrl(memberUser),
-                role = member.role,
-                isMe = memberUser.id == userId,
-            )
+        return if (normalizedQuery.isEmpty()) {
+            groupMemberReader.readAll(groupId, userId)
+        } else {
+            groupMemberReader.search(groupId, userId, normalizedQuery)
         }
     }
 

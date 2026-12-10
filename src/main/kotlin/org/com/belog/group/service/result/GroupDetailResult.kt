@@ -6,6 +6,7 @@ data class GroupDetailResult(
     val coverImageUrl: String?,
     val inviteCode: String,
     val memberCount: Int,
+    val members: List<GroupMemberResult>,
     val canEditCoverImage: Boolean,
     val canDeleteGroup: Boolean,
     val schedulingMeetings: List<SchedulingMeetingResult>,
