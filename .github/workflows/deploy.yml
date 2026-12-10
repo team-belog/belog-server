@@ -16,9 +16,6 @@ on:
         description: ECR image reference pinned by digest
         required: true
         type: string
-      deployment-ref:
-        description: Git revision containing the deployment scripts
-        type: string
       validation-result:
         description: Result of the caller's tests or promotion verification
         default: success
@@ -70,7 +67,7 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@v6
         with:
-          ref: ${{ inputs.deployment-ref || github.sha }}
+          ref: ${{ github.sha }}
 
       - name: Configure SSH
         run: |

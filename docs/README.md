@@ -17,9 +17,9 @@ BELOG는 모임 일정 조율과 장소 계획, 정산, 사진과 회고를 지�
 
 개발 배포는 이미지를 빌드하기 전에 같은 `develop` 커밋으로 `./gradlew test`를 실행합니다. 배포와 활성화된 모니터링 설정이 모두 성공하면 해당 Actions 실행의 `dev-deployment-<실행 시도 번호>` 아티팩트에 소스 커밋 SHA, ECR 이미지 digest를 포함한 주소, 실행 링크를 기록합니다. 앱이 전환됐더라도 모니터링 설정이 실패하면 운영 승격 기록을 만들지 않습니다. 아티팩트 보관 기간은 저장소 설정을 따릅니다.
 
-[운영 PR 검사](../.github/workflows/ci-prod.yml)는 같은 저장소의 `develop → main` PR에서 현재 소스 커밋의 성공한 개발 배포 실행과 이미지 기록을 확인합니다. 개발 배포가 진행 중이면 완료 후 PR 검사를 다시 실행합니다. `Record verified promotion` 작업이 실행 시도별 아티팩트에 검증된 이미지 주소와 개발 배포 링크를 저장한 뒤 PR을 머지합니다.
+[운영 PR 검사](../.github/workflows/ci-prod.yml)는 같은 저장소의 `develop → main` PR에서 현재 소스 커밋의 성공한 개발 배포 실행과 이미지 기록을 확인합니다. 개발 배포가 진행 중이면 완료 후 PR 검사를 다시 실행하고, 검사가 성공하면 PR을 merge commit 방식으로 머지합니다.
 
-[운영 배포](../.github/workflows/cd-prod.yml)는 `develop → main` PR이 머지될 때 머지 전에 작성된 승격 기록과 해당 PR 검사 시도의 성공 여부를 확인합니다. 머지 뒤 PR 검사를 다시 실행해도 이전 시도의 기록을 읽을 수 있습니다. 머지 결과의 Docker 빌드 입력과 개발에서 검증한 커밋의 입력이 일치하면, 그 기록의 digest로 이미지를 가져와 배포합니다. 운영 EC2에는 해당 ECR 저장소를 읽을 권한이 필요합니다. 배포가 성공하면 운영 Actions 실행 요약에 소스 커밋 SHA, 배포한 이미지 주소, 개발 배포 검증 링크가 남습니다. 개발 테스트나 운영 승격 검증이 실패하면 서버 배포를 건너뛰고 Slack에 실패 단계를 알립니다.
+[운영 배포](../.github/workflows/cd-prod.yml)는 PR 머지로 발생한 `main` push에서 실행됩니다. `production` Environment가 `main`에서 실행된 배포만 허용하므로 PR 이벤트 대신 push를 사용합니다. 머지 커밋의 두 번째 부모에서 `develop` 커밋을 찾고, 머지 결과와 Docker 빌드 입력이 같은지 확인합니다. 이어서 [PR 검사와 같은 방식](../.github/workflows/verify-development-image.yml)으로 개발 배포 기록을 검증하고, 그 기록의 digest로 이미지를 가져와 배포합니다. 운영 EC2에는 해당 ECR 저장소를 읽을 권한이 필요합니다. 배포가 성공하면 운영 Actions 실행 요약에 소스 커밋 SHA, 배포한 이미지 주소, 개발 배포 검증 링크가 남습니다. 개발 테스트나 운영 승격 검증이 실패하면 서버 배포를 건너뛰고 Slack에 실패 단계를 알립니다.
 
 ## 공통 코드
 
