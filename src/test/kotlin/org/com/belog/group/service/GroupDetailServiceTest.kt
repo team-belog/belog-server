@@ -44,6 +44,7 @@ class GroupDetailServiceTest {
             groupRepository = groupRepository,
             groupMemberRepository = groupMemberRepository,
             groupMemberFinder = GroupMemberFinder(groupMemberRepository),
+            groupMemberReader = GroupMemberReader(groupMemberRepository, userService),
             meetingRepository = meetingRepository,
             meetingParticipantRepository = participantRepository,
             meetingScheduleResponseRepository = responseRepository,
@@ -62,6 +63,20 @@ class GroupDetailServiceTest {
         `when`(groupRepository.findActiveById(1L)).thenReturn(group)
         `when`(groupMemberRepository.findByGroupIdAndUserIdAndWithdrawnAtIsNull(1L, 1L)).thenReturn(groupOwner)
         `when`(groupMemberRepository.findByGroupIdAndUserIdAndWithdrawnAtIsNull(1L, 2L)).thenReturn(meetingOwner)
+    }
+
+    @Test
+    fun `만남에 참여하지 않는 멤버도 요청자 우선으로 멤버 목록과 총인원에 포함한다`() {
+        val outsideMeetingMember = member(3L, "만남 미참여자")
+        `when`(meetingOwner.user.id).thenReturn(2L)
+        `when`(groupMemberRepository.findAllWithUserByGroupId(1L))
+            .thenReturn(listOf(groupOwner, meetingOwner, outsideMeetingMember))
+
+        val result = service.getGroup(1L, 2L)
+
+        assertEquals(listOf("만남장", "그룹 방장", "만남 미참여자"), result.members.map { it.nickname })
+        assertEquals(listOf(true, false, false), result.members.map { it.isMe })
+        assertEquals(3, result.memberCount)
     }
 
     @Test

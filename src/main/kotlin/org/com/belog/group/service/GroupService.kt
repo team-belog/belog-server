@@ -48,6 +48,7 @@ class GroupService(
     private val groupRepository: GroupRepository,
     private val groupMemberRepository: GroupMemberRepository,
     private val groupMemberFinder: GroupMemberFinder,
+    private val groupMemberReader: GroupMemberReader,
     private val meetingRepository: MeetingRepository,
     private val meetingParticipantRepository: MeetingParticipantRepository,
     private val meetingScheduleResponseRepository: MeetingScheduleResponseRepository,
@@ -256,6 +257,7 @@ class GroupService(
                     .findRespondedMeetingIds(schedulingMeetings.map { requireNotNull(it.id) }, userId)
                     .toSet()
             }
+        val members = groupMemberReader.readAll(groupId, userId)
         val canManageGroup = currentMember.role == GroupRole.OWNER
 
         return GroupDetailResult(
@@ -263,7 +265,8 @@ class GroupService(
             name = group.name,
             coverImageUrl = group.coverImageObjectKey?.let(s3ObjectReadUrlProvider::generateReadUrl),
             inviteCode = group.inviteCode,
-            memberCount = groupMemberRepository.countByGroupIdAndWithdrawnAtIsNull(groupId).toInt(),
+            memberCount = members.size,
+            members = members,
             canEditCoverImage = canManageGroup,
             canDeleteGroup = canManageGroup,
             schedulingMeetings =
