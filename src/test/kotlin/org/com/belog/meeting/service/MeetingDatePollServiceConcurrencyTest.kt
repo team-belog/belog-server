@@ -8,7 +8,10 @@ import org.com.belog.group.repository.GroupMemberRepository
 import org.com.belog.group.repository.GroupRepository
 import org.com.belog.meeting.code.MeetingErrorCode
 import org.com.belog.meeting.domain.Meeting
+import org.com.belog.meeting.domain.MeetingCandidateDateRange
+import org.com.belog.meeting.domain.MeetingDateRange
 import org.com.belog.meeting.domain.MeetingParticipant
+import org.com.belog.meeting.domain.MeetingStatus
 import org.com.belog.meeting.repository.MeetingAvailableDateRepository
 import org.com.belog.meeting.repository.MeetingCandidateDateRangeRepository
 import org.com.belog.meeting.repository.MeetingParticipantRepository
@@ -26,12 +29,14 @@ import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection
+import org.springframework.context.annotation.Import
 import org.springframework.test.annotation.DirtiesContext
 import org.springframework.test.context.ActiveProfiles
 import org.testcontainers.junit.jupiter.Container
 import org.testcontainers.junit.jupiter.Testcontainers
 import org.testcontainers.mysql.MySQLContainer
 import java.time.Instant
+import java.time.LocalDate
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
@@ -39,6 +44,7 @@ import kotlin.test.assertEquals
 
 @SpringBootTest
 @ActiveProfiles("test")
+@Import(MeetingDatePollServiceTest.FixedClockConfig::class)
 @Testcontainers(disabledWithoutDocker = true)
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 class MeetingDatePollServiceConcurrencyTest {
@@ -131,6 +137,105 @@ class MeetingDatePollServiceConcurrencyTest {
             executor.shutdownNow()
         }
     }
+
+    @Test
+    fun `후보 삭제와 해당 후보의 투표가 겹치면 삭제된 후보의 선택이 남지 않는다`() {
+        val (meetingId, creatorId, memberId, removedId, replacement) = saveCandidateEditContext()
+
+        val (editError, voteError) =
+            runConcurrently(
+                { meetingDatePollService.editDatePollCandidates(meetingId, creatorId, replacement) },
+                { meetingDatePollService.respondDatePoll(meetingId, memberId, listOf(removedId)) },
+            )
+
+        assertEquals(null, editError)
+        assertEquals(false, meetingCandidateDateRangeRepository.existsById(removedId))
+        assertEquals(0L, meetingAvailableDateRepository.count())
+        if (voteError == null) {
+            assertEquals(1L, meetingScheduleResponseRepository.count())
+        } else {
+            assertEquals(MeetingErrorCode.INVALID_AVAILABLE_DATE, voteError)
+            assertEquals(0L, meetingScheduleResponseRepository.count())
+        }
+    }
+
+    @Test
+    fun `후보 삭제와 해당 후보의 확정이 겹치면 한 요청만 성공한다`() {
+        val (meetingId, creatorId, _, removedId, replacement) = saveCandidateEditContext()
+
+        val (editError, confirmationError) =
+            runConcurrently(
+                { meetingDatePollService.editDatePollCandidates(meetingId, creatorId, replacement) },
+                { meetingDatePollService.confirmMeetingDate(meetingId, creatorId, removedId) },
+            )
+
+        val meeting = meetingRepository.findById(meetingId).orElseThrow()
+        if (editError == null) {
+            assertEquals(MeetingErrorCode.INVALID_AVAILABLE_DATE, confirmationError)
+            assertEquals(MeetingStatus.SCHEDULING, meeting.status)
+            assertEquals(false, meetingCandidateDateRangeRepository.existsById(removedId))
+        } else {
+            assertEquals(MeetingErrorCode.DATE_POLL_CANDIDATES_NOT_EDITABLE, editError)
+            assertEquals(null, confirmationError)
+            assertEquals(MeetingStatus.CONFIRMED, meeting.status)
+            assertEquals(true, meetingCandidateDateRangeRepository.existsById(removedId))
+        }
+    }
+
+    private fun runConcurrently(vararg actions: () -> Unit): List<MeetingErrorCode?> {
+        val executor = Executors.newFixedThreadPool(actions.size)
+        val startSignal = CountDownLatch(1)
+        try {
+            val requests =
+                actions.map { action ->
+                    executor.submit<MeetingErrorCode?> {
+                        startSignal.await()
+                        try {
+                            action()
+                            null
+                        } catch (exception: BusinessException) {
+                            exception.errorCode as MeetingErrorCode
+                        }
+                    }
+                }
+            startSignal.countDown()
+            return requests.map { request -> request.get(10, TimeUnit.SECONDS) }
+        } finally {
+            executor.shutdownNow()
+        }
+    }
+
+    private fun saveCandidateEditContext(): CandidateEditContext {
+        val group = groupRepository.save(createGroup())
+        val creator = saveGroupMember(group, "creator-subject", "생성자")
+        val member = saveGroupMember(group, "member-subject", "참여자")
+        val meeting = meetingRepository.saveAndFlush(createPollMeeting(group, creator))
+        meetingParticipantRepository.saveAllAndFlush(listOf(creator, member).map { MeetingParticipant.create(meeting, it) })
+        val removedDate = LocalDate.of(2026, 10, 1)
+        val retainedDate = removedDate.plusDays(1)
+        val addedDate = retainedDate.plusDays(1)
+        val (removed) =
+            meetingCandidateDateRangeRepository.saveAllAndFlush(
+                listOf(removedDate, retainedDate).map { date ->
+                    MeetingCandidateDateRange.create(meeting, MeetingDateRange(date, date), removedDate)
+                },
+            )
+        return CandidateEditContext(
+            meetingId = requireNotNull(meeting.id),
+            creatorId = requireNotNull(creator.user.id),
+            memberId = requireNotNull(member.user.id),
+            removedId = requireNotNull(removed.id),
+            replacement = listOf(MeetingDateRange(retainedDate, retainedDate), MeetingDateRange(addedDate, addedDate)),
+        )
+    }
+
+    private data class CandidateEditContext(
+        val meetingId: Long,
+        val creatorId: Long,
+        val memberId: Long,
+        val removedId: Long,
+        val replacement: List<MeetingDateRange>,
+    )
 
     private fun createGroup(): Group =
         Group.create(

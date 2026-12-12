@@ -26,6 +26,17 @@ interface MeetingAvailableDateRepository : JpaRepository<MeetingAvailableDate, L
     @Query(
         """
         DELETE FROM MeetingAvailableDate availableDate
+        WHERE availableDate.candidateDateRange.id IN :candidateIds
+        """,
+    )
+    fun deleteAllByCandidateDateRangeIdIn(
+        @Param("candidateIds") candidateIds: Collection<Long>,
+    ): Int
+
+    @Modifying
+    @Query(
+        """
+        DELETE FROM MeetingAvailableDate availableDate
         WHERE availableDate.response.id IN (
             SELECT response.id
             FROM MeetingScheduleResponse response
