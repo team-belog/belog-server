@@ -5,6 +5,7 @@ import org.com.belog.global.time.currentBusinessDate
 import org.com.belog.meeting.code.MeetingErrorCode
 import org.com.belog.meeting.domain.Meeting
 import org.com.belog.meeting.domain.MeetingAvailableDate
+import org.com.belog.meeting.domain.MeetingCandidateDateRange
 import org.com.belog.meeting.domain.MeetingDateRange
 import org.com.belog.meeting.domain.MeetingParticipant
 import org.com.belog.meeting.domain.MeetingScheduleResponse
@@ -138,13 +139,49 @@ class MeetingDatePollService(
     }
 
     @Transactional
+    fun editDatePollCandidates(
+        meetingId: Long,
+        userId: Long,
+        candidateDateRanges: List<MeetingDateRange>,
+    ) {
+        val meeting = findMeetingForUpdate(meetingId)
+        if (meeting.createdBy.user.id != userId) {
+            throw BusinessException(MeetingErrorCode.NOT_DATE_POLL_CREATOR)
+        }
+        validateDatePollMeeting(meeting)
+        if (meeting.status != MeetingStatus.SCHEDULING) {
+            throw BusinessException(MeetingErrorCode.DATE_POLL_CANDIDATES_NOT_EDITABLE)
+        }
+
+        val currentDate = clock.currentBusinessDate()
+        validateCandidateDateRanges(candidateDateRanges, currentDate, MeetingErrorCode.PAST_MEETING_DATE_SELECTION)
+
+        val existingByDate =
+            meetingCandidateDateRangeRepository
+                .findAllByMeetingIdOrderByDate(meetingId)
+                .associateBy { candidate -> MeetingDateRange(candidate.startDate, candidate.endDate) }
+        val requestedDates = candidateDateRanges.toSet()
+        val removedCandidates = (existingByDate - requestedDates).values
+        if (removedCandidates.isNotEmpty()) {
+            val removedIds = removedCandidates.map { candidate -> requireNotNull(candidate.id) }
+            meetingAvailableDateRepository.deleteAllByCandidateDateRangeIdIn(removedIds)
+            meetingCandidateDateRangeRepository.deleteAllByIdInBatch(removedIds)
+        }
+
+        val addedDates = requestedDates - existingByDate.keys
+        meetingCandidateDateRangeRepository.saveAll(
+            addedDates.map { dateRange -> MeetingCandidateDateRange.create(meeting, dateRange, currentDate) },
+        )
+    }
+
+    @Transactional
     fun respondDatePoll(
         meetingId: Long,
         userId: Long,
         candidateDateRangeIds: List<Long>,
     ) {
+        val meeting = findMeetingForUpdate(meetingId)
         val participant = findParticipantForUpdate(meetingId, userId)
-        val meeting = participant.meeting
         validateDatePollMeeting(meeting)
         if (meeting.isCreatedBy(participant.groupMember)) {
             throw BusinessException(MeetingErrorCode.CREATOR_CANNOT_RESPOND_DATE_POLL)
@@ -193,9 +230,7 @@ class MeetingDatePollService(
         meetingId: Long,
         userId: Long,
     ) {
-        val meeting =
-            meetingRepository.findByIdForUpdate(meetingId)
-                ?: throw BusinessException(MeetingErrorCode.MEETING_NOT_FOUND)
+        val meeting = findMeetingForUpdate(meetingId)
         if (meeting.owner.user.id != userId) {
             throw BusinessException(MeetingErrorCode.NOT_MEETING_OWNER)
         }
@@ -234,9 +269,7 @@ class MeetingDatePollService(
         userId: Long,
         candidateDateRangeId: Long,
     ): Boolean {
-        val meeting =
-            meetingRepository.findByIdForUpdate(meetingId)
-                ?: throw BusinessException(MeetingErrorCode.MEETING_NOT_FOUND)
+        val meeting = findMeetingForUpdate(meetingId)
         if (meeting.owner.user.id != userId) {
             throw BusinessException(MeetingErrorCode.NOT_MEETING_OWNER)
         }
@@ -335,6 +368,10 @@ class MeetingDatePollService(
     ): MeetingParticipant =
         meetingParticipantRepository.findByMeetingIdAndGroupMemberUserId(meetingId, userId)
             ?: throwParticipantLookupException(meetingId)
+
+    private fun findMeetingForUpdate(meetingId: Long): Meeting =
+        meetingRepository.findByIdForUpdate(meetingId)
+            ?: throw BusinessException(MeetingErrorCode.MEETING_NOT_FOUND)
 
     private fun findParticipantForUpdate(
         meetingId: Long,

@@ -5,6 +5,7 @@ import org.com.belog.global.annotation.LoginUserId
 import org.com.belog.global.response.CommonResponse
 import org.com.belog.meeting.code.MeetingSuccessCode
 import org.com.belog.meeting.controller.dto.request.ConfirmMeetingDateRequest
+import org.com.belog.meeting.controller.dto.request.EditDatePollCandidatesRequest
 import org.com.belog.meeting.controller.dto.request.SubmitDatePollResponseRequest
 import org.com.belog.meeting.controller.dto.response.MeetingDatePollResponse
 import org.com.belog.meeting.controller.dto.response.MeetingDatePollResultsResponse
@@ -39,6 +40,23 @@ class MeetingScheduleController(
                     MeetingDatePollResponse.from(result),
                 ),
             )
+    }
+
+    @PutMapping("/date-poll/candidates")
+    override fun editDatePollCandidates(
+        @LoginUserId userId: Long,
+        @PathVariable meetingId: Long,
+        @Valid @RequestBody request: EditDatePollCandidatesRequest,
+    ): ResponseEntity<CommonResponse<Nothing>> {
+        meetingDatePollService.editDatePollCandidates(
+            meetingId = meetingId,
+            userId = userId,
+            candidateDateRanges = request.dateRanges.map { it.toDomain() },
+        )
+
+        return ResponseEntity
+            .status(MeetingSuccessCode.DATE_POLL_CANDIDATES_UPDATED.status)
+            .body(CommonResponse.success(MeetingSuccessCode.DATE_POLL_CANDIDATES_UPDATED))
     }
 
     @GetMapping("/date-poll/results")
