@@ -101,7 +101,7 @@ class MeetingService(
         val creator = findCreator(groupId, creatorUserId)
         val participants = findParticipants(groupId, creator, participantMemberIds)
         val currentDate = clock.currentBusinessDate()
-        validateCandidateDateRanges(candidateDateRanges, currentDate)
+        validateCandidateDateRanges(candidateDateRanges, currentDate, MeetingErrorCode.PAST_MEETING_DATE)
 
         val meeting =
             meetingRepository.save(
@@ -285,21 +285,6 @@ class MeetingService(
             throw BusinessException(MeetingErrorCode.CREATOR_INCLUDED_AS_PARTICIPANT)
         }
         return meetingInviteeFinder.findInvitees(groupId, participantMemberIds)
-    }
-
-    private fun validateCandidateDateRanges(
-        candidateDateRanges: List<MeetingDateRange>,
-        currentDate: LocalDate,
-    ) {
-        if (candidateDateRanges.size !in MeetingCandidateDateRange.MIN_COUNT..MeetingCandidateDateRange.MAX_COUNT) {
-            throw BusinessException(MeetingErrorCode.INVALID_CANDIDATE_DATE_RANGE_COUNT)
-        }
-        if (candidateDateRanges.distinct().size != candidateDateRanges.size) {
-            throw BusinessException(MeetingErrorCode.DUPLICATE_CANDIDATE_DATE_RANGE)
-        }
-        if (candidateDateRanges.any { it.startDate.isBefore(currentDate) }) {
-            throw BusinessException(MeetingErrorCode.PAST_MEETING_DATE)
-        }
     }
 
     private fun createDateRange(

@@ -14,6 +14,7 @@ import org.com.belog.global.openapi.CommonOpenApiExample
 import org.com.belog.global.openapi.CommonOpenApiResponse
 import org.com.belog.global.response.CommonResponse
 import org.com.belog.meeting.controller.dto.request.ConfirmMeetingDateRequest
+import org.com.belog.meeting.controller.dto.request.EditDatePollCandidatesRequest
 import org.com.belog.meeting.controller.dto.request.SubmitDatePollResponseRequest
 import org.com.belog.meeting.controller.dto.response.MeetingDatePollResponse
 import org.com.belog.meeting.controller.dto.response.MeetingDatePollResultsResponse
@@ -89,6 +90,90 @@ interface MeetingScheduleSwagger {
         @PathVariable
         meetingId: Long,
     ): ResponseEntity<CommonResponse<MeetingDatePollResponse>>
+
+    @Operation(
+        summary = "만남 날짜 후보 수정",
+        description =
+            "일정 조율 중인 만남의 최초 생성자가 수정 후 전체 날짜 후보 목록을 제출합니다. " +
+                "시작일과 종료일이 같은 기존 후보는 ID와 투표가 유지됩니다. " +
+                "목록에서 빠진 후보는 조회와 집계에서 제외되며, 새 후보에는 기존 표가 이전되지 않습니다. " +
+                "삭제된 후보만 선택한 참여자도 응답 완료 상태를 유지합니다. 수정 후 후보 ID는 후보 일정 조회 API에서 확인할 수 있습니다.",
+    )
+    @ApiResponses(
+        value = [
+            ApiResponse(
+                responseCode = "200",
+                description = "날짜 후보 수정 성공",
+                useReturnTypeSchema = true,
+                content = [
+                    Content(
+                        mediaType = MediaType.APPLICATION_JSON_VALUE,
+                        examples = [ExampleObject(value = DATE_POLL_CANDIDATES_UPDATED_EXAMPLE)],
+                    ),
+                ],
+            ),
+            ApiResponse(
+                responseCode = "400",
+                description = "잘못된 후보 개수·날짜 범위·중복·과거 날짜 또는 일정 조율 방식의 만남이 아님",
+                content = [
+                    Content(
+                        mediaType = MediaType.APPLICATION_JSON_VALUE,
+                        schema = Schema(implementation = CommonResponse::class),
+                        examples = [
+                            ExampleObject(name = "요청값 검증 실패", ref = CommonOpenApiExample.INVALID_INPUT),
+                            ExampleObject(name = "요청 본문 파싱 실패", ref = CommonOpenApiExample.INVALID_REQUEST_BODY),
+                            ExampleObject(name = "일정 조율 방식이 아님", value = NOT_DATE_POLL_MEETING_EXAMPLE),
+                        ],
+                    ),
+                ],
+            ),
+            ApiResponse(responseCode = "401", ref = CommonOpenApiResponse.AUTHENTICATION_REQUIRED),
+            ApiResponse(
+                responseCode = "403",
+                description = "만남의 최초 생성자가 아님",
+                content = [
+                    Content(
+                        mediaType = MediaType.APPLICATION_JSON_VALUE,
+                        schema = Schema(implementation = CommonResponse::class),
+                        examples = [ExampleObject(value = NOT_DATE_POLL_CREATOR_EXAMPLE)],
+                    ),
+                ],
+            ),
+            ApiResponse(
+                responseCode = "404",
+                description = "만남을 찾을 수 없음",
+                content = [
+                    Content(
+                        mediaType = MediaType.APPLICATION_JSON_VALUE,
+                        schema = Schema(implementation = CommonResponse::class),
+                        examples = [ExampleObject(ref = CommonOpenApiExample.MEETING_NOT_FOUND)],
+                    ),
+                ],
+            ),
+            ApiResponse(
+                responseCode = "409",
+                description = "일정 조율이 종료되어 날짜 후보를 수정할 수 없음",
+                content = [
+                    Content(
+                        mediaType = MediaType.APPLICATION_JSON_VALUE,
+                        schema = Schema(implementation = CommonResponse::class),
+                        examples = [ExampleObject(value = DATE_POLL_CANDIDATES_NOT_EDITABLE_EXAMPLE)],
+                    ),
+                ],
+            ),
+        ],
+    )
+    fun editDatePollCandidates(
+        @Parameter(hidden = true)
+        @LoginUserId
+        userId: Long,
+        @Parameter(description = "만남 ID", example = "7", required = true)
+        @PathVariable
+        meetingId: Long,
+        @Valid
+        @RequestBody
+        request: EditDatePollCandidatesRequest,
+    ): ResponseEntity<CommonResponse<Nothing>>
 
     @Operation(
         summary = "후보 일정 조율 현황 조회",
@@ -476,6 +561,15 @@ private const val DATE_POLL_RESULTS_SUCCESS_EXAMPLE =
 
 private const val DATE_POLL_RESPONSE_SUBMITTED_EXAMPLE =
     """{"code":"MEETING-S003","message":"가능한 후보 일정 응답을 완료했습니다.","data":null}"""
+
+private const val DATE_POLL_CANDIDATES_UPDATED_EXAMPLE =
+    """{"code":"MEETING-S015","message":"만남 날짜 후보를 수정했습니다.","data":null}"""
+
+private const val NOT_DATE_POLL_CREATOR_EXAMPLE =
+    """{"code":"MEETING-E033","message":"날짜 후보를 등록한 만남 생성자만 후보를 수정할 수 있습니다.","data":{"fieldErrors":[],"timestamp":"2026-09-22T00:00:00Z"}}"""
+
+private const val DATE_POLL_CANDIDATES_NOT_EDITABLE_EXAMPLE =
+    """{"code":"MEETING-E034","message":"일정 조율 중인 만남의 날짜 후보만 수정할 수 있습니다.","data":{"fieldErrors":[],"timestamp":"2026-09-22T00:00:00Z"}}"""
 
 private const val CREATOR_CANNOT_RESPOND_EXAMPLE =
     """{"code":"MEETING-E013","message":"만남 생성자는 후보 일정에 응답할 수 없습니다.","data":{"fieldErrors":[],"timestamp":"2026-09-22T00:00:00Z"}}"""
