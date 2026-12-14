@@ -42,13 +42,20 @@ class MeetingScheduleResponse protected constructor(
         foreignKey = ForeignKey(name = "fk_meeting_schedule_responses_participant_id"),
     )
     val participant: MeetingParticipant,
-    @Column(name = "responded_at", nullable = false, updatable = false)
-    val respondedAt: Instant,
+    respondedAt: Instant,
 ) : BaseEntity() {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     var id: Long? = null
         protected set
+
+    @Column(name = "responded_at", nullable = false)
+    var respondedAt: Instant = respondedAt
+        protected set
+
+    fun resubmit(respondedAt: Instant) {
+        this.respondedAt = respondedAt
+    }
 
     companion object {
         fun create(

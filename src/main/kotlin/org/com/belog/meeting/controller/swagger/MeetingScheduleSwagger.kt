@@ -179,7 +179,7 @@ interface MeetingScheduleSwagger {
         summary = "후보 일정 조율 현황 조회",
         description =
             "해당 만남의 참여자가 전체 응답 진행률과 후보 일정별 가능·불가 멤버를 조회합니다. " +
-                "만남 생성자는 응답 인원과 모든 후보 일정의 가능 멤버에 포함됩니다.",
+                "생성자를 포함한 참여자의 실제 응답을 집계합니다.",
     )
     @ApiResponses(
         value = [
@@ -246,8 +246,8 @@ interface MeetingScheduleSwagger {
     @Operation(
         summary = "내 가능한 후보 일정 응답",
         description =
-            "만남 생성자를 제외한 참여자가 참석 가능한 후보 일정을 한 번만 제출합니다. " +
-                "빈 배열은 모든 후보 일정에 참석할 수 없다는 응답이며, 제출 후에는 변경할 수 없습니다.",
+            "일정 조율 중 생성자를 포함한 모든 참여자가 참석 가능한 후보 일정 전체를 제출할 수 있습니다. " +
+                "다시 제출하면 본인의 기존 선택을 모두 교체합니다. 빈 배열도 모든 후보 일정에 참석할 수 없다는 응답으로 집계됩니다.",
     )
     @ApiResponses(
         value = [
@@ -281,14 +281,13 @@ interface MeetingScheduleSwagger {
             ApiResponse(responseCode = "401", ref = CommonOpenApiResponse.AUTHENTICATION_REQUIRED),
             ApiResponse(
                 responseCode = "403",
-                description = "참여자가 아니거나 만남 생성자임",
+                description = "해당 만남의 참여자가 아님",
                 content = [
                     Content(
                         mediaType = MediaType.APPLICATION_JSON_VALUE,
                         schema = Schema(implementation = CommonResponse::class),
                         examples = [
                             ExampleObject(name = "참여자가 아님", ref = CommonOpenApiExample.NOT_MEETING_PARTICIPANT),
-                            ExampleObject(name = "생성자 응답", value = CREATOR_CANNOT_RESPOND_EXAMPLE),
                         ],
                     ),
                 ],
@@ -308,14 +307,13 @@ interface MeetingScheduleSwagger {
             ),
             ApiResponse(
                 responseCode = "409",
-                description = "일정 조율 중이 아니거나 이미 응답함",
+                description = "일정 조율 중이 아님",
                 content = [
                     Content(
                         mediaType = MediaType.APPLICATION_JSON_VALUE,
                         schema = Schema(implementation = CommonResponse::class),
                         examples = [
                             ExampleObject(name = "일정 조율 종료", value = DATE_POLL_NOT_SCHEDULING_EXAMPLE),
-                            ExampleObject(name = "응답 완료", value = DATE_POLL_ALREADY_RESPONDED_EXAMPLE),
                         ],
                     ),
                 ],
@@ -557,7 +555,17 @@ private const val DATE_POLL_SUCCESS_EXAMPLE =
     """{"code":"MEETING-S002","message":"후보 일정을 조회했습니다.","data":{"meetingId":7,"status":"SCHEDULING","candidateDateRanges":[{"id":101,"startDate":"2026-10-03","endDate":"2026-10-04"},{"id":103,"startDate":"2026-10-10","endDate":"2026-10-11"}]}}"""
 
 private const val DATE_POLL_RESULTS_SUCCESS_EXAMPLE =
-    """{"code":"MEETING-S004","message":"후보 일정 조율 현황을 조회했습니다.","data":{"meetingId":7,"totalParticipantCount":5,"respondedParticipantCount":4,"candidateDateResults":[{"candidateDateRangeId":101,"startDate":"2026-10-03","endDate":"2026-10-04","rank":1,"availableCount":3,"availableMembers":[{"groupMemberId":21,"nickname":"생성자"},{"groupMemberId":22,"nickname":"참여자1"},{"groupMemberId":23,"nickname":"참여자2"}],"unavailableMembers":[{"groupMemberId":24,"nickname":"모두불가"}]}]}}"""
+    """{
+      "code":"MEETING-S004","message":"후보 일정 조율 현황을 조회했습니다.",
+      "data":{"meetingId":7,"totalParticipantCount":5,"respondedParticipantCount":4,"candidateDateResults":[
+        {"candidateDateRangeId":101,"startDate":"2026-10-03","endDate":"2026-10-04","rank":1,"availableCount":3,
+         "availableMembers":[{"groupMemberId":21,"nickname":"생성자"},{"groupMemberId":22,"nickname":"참여자1"},{"groupMemberId":23,"nickname":"참여자2"}],
+         "unavailableMembers":[{"groupMemberId":24,"nickname":"모두불가"}]},
+        {"candidateDateRangeId":103,"startDate":"2026-10-10","endDate":"2026-10-11","rank":2,"availableCount":1,
+         "availableMembers":[{"groupMemberId":23,"nickname":"참여자2"}],
+         "unavailableMembers":[{"groupMemberId":21,"nickname":"생성자"},{"groupMemberId":22,"nickname":"참여자1"},{"groupMemberId":24,"nickname":"모두불가"}]}
+      ]}
+    }"""
 
 private const val DATE_POLL_RESPONSE_SUBMITTED_EXAMPLE =
     """{"code":"MEETING-S003","message":"가능한 후보 일정 응답을 완료했습니다.","data":null}"""
@@ -571,14 +579,8 @@ private const val NOT_DATE_POLL_CREATOR_EXAMPLE =
 private const val DATE_POLL_CANDIDATES_NOT_EDITABLE_EXAMPLE =
     """{"code":"MEETING-E034","message":"일정 조율 중인 만남의 날짜 후보만 수정할 수 있습니다.","data":{"fieldErrors":[],"timestamp":"2026-09-22T00:00:00Z"}}"""
 
-private const val CREATOR_CANNOT_RESPOND_EXAMPLE =
-    """{"code":"MEETING-E013","message":"만남 생성자는 후보 일정에 응답할 수 없습니다.","data":{"fieldErrors":[],"timestamp":"2026-09-22T00:00:00Z"}}"""
-
 private const val DATE_POLL_NOT_SCHEDULING_EXAMPLE =
     """{"code":"MEETING-E014","message":"일정 조율 중인 만남에만 응답할 수 있습니다.","data":{"fieldErrors":[],"timestamp":"2026-09-22T00:00:00Z"}}"""
-
-private const val DATE_POLL_ALREADY_RESPONDED_EXAMPLE =
-    """{"code":"MEETING-E015","message":"후보 일정 응답을 이미 완료했습니다.","data":{"fieldErrors":[],"timestamp":"2026-09-22T00:00:00Z"}}"""
 
 private const val DUPLICATE_AVAILABLE_DATE_EXAMPLE =
     """{"code":"MEETING-E016","message":"중복된 후보 일정이 선택되었습니다.","data":{"fieldErrors":[],"timestamp":"2026-09-22T00:00:00Z"}}"""

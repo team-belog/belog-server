@@ -10,9 +10,11 @@ import org.com.belog.group.repository.GroupMemberRepository
 import org.com.belog.group.repository.GroupRepository
 import org.com.belog.meeting.code.MeetingErrorCode
 import org.com.belog.meeting.domain.Meeting
+import org.com.belog.meeting.domain.MeetingAvailableDate
 import org.com.belog.meeting.domain.MeetingCandidateDateRange
 import org.com.belog.meeting.domain.MeetingDateRange
 import org.com.belog.meeting.domain.MeetingParticipant
+import org.com.belog.meeting.domain.MeetingScheduleResponse
 import org.com.belog.meeting.domain.MeetingStatus
 import org.com.belog.meeting.repository.MeetingAvailableDateRepository
 import org.com.belog.meeting.repository.MeetingCandidateDateRangeRepository
@@ -393,6 +395,24 @@ class MeetingDatePollServiceTest {
     }
 
     @Test
+    fun `만남 참여자가 아닌 사용자는 후보 일정에 응답할 수 없다`() {
+        val context = savePollContext()
+        val otherUser = saveCompletedUser("other-subject", "외부인")
+
+        val exception =
+            assertFailsWith<BusinessException> {
+                meetingDatePollService.respondDatePoll(
+                    meetingId = requireNotNull(context.meeting.id),
+                    userId = requireNotNull(otherUser.id),
+                    candidateDateRangeIds = emptyList(),
+                )
+            }
+
+        assertEquals(MeetingErrorCode.NOT_MEETING_PARTICIPANT, exception.errorCode)
+        assertEquals(0L, meetingScheduleResponseRepository.count())
+    }
+
+    @Test
     fun `생성자는 후보 일정에 투표할 수 있다`() {
         val context = savePollContext()
         val meetingId = requireNotNull(context.meeting.id)
@@ -424,8 +444,13 @@ class MeetingDatePollServiceTest {
     }
 
     @Test
-    fun `생성자는 다른 만남의 후보 일정 ID로 응답할 수 없다`() {
+    fun `생성자가 다른 만남의 후보로 재제출하면 기존 투표를 유지한다`() {
         val context = savePollContext()
+        val meetingId = requireNotNull(context.meeting.id)
+        val userId = requireNotNull(context.creator.user.id)
+        val selectedId = requireNotNull(context.candidates.first().id)
+        meetingDatePollService.respondDatePoll(meetingId, userId, listOf(selectedId))
+
         val otherMeeting = meetingRepository.saveAndFlush(createPollMeeting(context.group, context.creator))
         val otherCandidate =
             meetingCandidateDateRangeRepository.saveAndFlush(
@@ -439,14 +464,17 @@ class MeetingDatePollServiceTest {
         val exception =
             assertFailsWith<BusinessException> {
                 meetingDatePollService.respondDatePoll(
-                    meetingId = requireNotNull(context.meeting.id),
-                    userId = requireNotNull(context.creator.user.id),
+                    meetingId = meetingId,
+                    userId = userId,
                     candidateDateRangeIds = listOf(requireNotNull(otherCandidate.id)),
                 )
             }
 
         assertEquals(MeetingErrorCode.INVALID_AVAILABLE_DATE, exception.errorCode)
-        assertEquals(0L, meetingScheduleResponseRepository.count())
+        val result = meetingDatePollService.getDatePollResults(meetingId, userId)
+        assertEquals(1, result.respondedParticipantCount)
+        val selectedCandidate = result.candidateDateResults.single { it.candidateDateRangeId == selectedId }
+        assertEquals(listOf("생성자"), selectedCandidate.availableMembers.map { it.nickname })
     }
 
     @Test
@@ -468,25 +496,45 @@ class MeetingDatePollServiceTest {
     }
 
     @Test
-    fun `응답을 완료한 참여자는 다시 응답할 수 없다`() {
+    fun `재제출하면 본인의 후보 선택만 교체되고 응답 인원은 유지된다`() {
+        val context = savePollResultsContext()
+        val meetingId = requireNotNull(context.meeting.id)
+        val userId = requireNotNull(context.firstMember.user.id)
+        val otherUserId = requireNotNull(context.secondMember.user.id)
+        val (firstId, secondId, thirdId) = context.candidates.map { requireNotNull(it.id) }
+        meetingDatePollService.respondDatePoll(meetingId, userId, listOf(firstId, secondId))
+        meetingDatePollService.respondDatePoll(meetingId, otherUserId, listOf(firstId))
+
+        meetingDatePollService.respondDatePoll(meetingId, userId, listOf(secondId, thirdId))
+
+        val result = meetingDatePollService.getDatePollResults(meetingId, userId)
+        val byCandidate = result.candidateDateResults.associateBy { it.candidateDateRangeId }
+        assertEquals(2, result.respondedParticipantCount)
+        assertEquals(listOf("참여자2"), byCandidate.getValue(firstId).availableMembers.map { it.nickname })
+        assertEquals(listOf("참여자1"), byCandidate.getValue(secondId).availableMembers.map { it.nickname })
+        assertEquals(listOf("참여자1"), byCandidate.getValue(thirdId).availableMembers.map { it.nickname })
+        assertEquals(2, requestedNotificationCommands().size)
+    }
+
+    @Test
+    fun `빈 배열로 다시 제출하면 기존 선택을 지우고 같은 응답의 제출 시각을 갱신한다`() {
         val context = savePollContext()
-        meetingDatePollService.respondDatePoll(
-            meetingId = requireNotNull(context.meeting.id),
-            userId = requireNotNull(context.member.user.id),
-            candidateDateRangeIds = emptyList(),
-        )
+        val meetingId = requireNotNull(context.meeting.id)
+        val userId = requireNotNull(context.member.user.id)
+        val participant = requireNotNull(meetingParticipantRepository.findByMeetingIdAndGroupMemberUserId(meetingId, userId))
+        val originalResponse =
+            meetingScheduleResponseRepository.save(
+                MeetingScheduleResponse.create(context.meeting, participant, FIXED_INSTANT.minusSeconds(60)),
+            )
+        meetingAvailableDateRepository.saveAndFlush(MeetingAvailableDate.create(originalResponse, context.candidates.first()))
 
-        val exception =
-            assertFailsWith<BusinessException> {
-                meetingDatePollService.respondDatePoll(
-                    meetingId = requireNotNull(context.meeting.id),
-                    userId = requireNotNull(context.member.user.id),
-                    candidateDateRangeIds = listOf(requireNotNull(context.candidates.first().id)),
-                )
-            }
+        meetingDatePollService.respondDatePoll(meetingId, userId, emptyList())
 
-        assertEquals(MeetingErrorCode.DATE_POLL_ALREADY_RESPONDED, exception.errorCode)
-        assertEquals(1L, meetingScheduleResponseRepository.count())
+        entityManager.flush()
+        entityManager.clear()
+        val updatedResponse = meetingScheduleResponseRepository.findAllWithParticipantByMeetingId(meetingId).single()
+        assertEquals(originalResponse.id, updatedResponse.id)
+        assertEquals(FIXED_INSTANT, updatedResponse.respondedAt)
         assertEquals(0L, meetingAvailableDateRepository.count())
     }
 
