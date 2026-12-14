@@ -170,7 +170,7 @@ class MeetingDatePollServiceTest {
         val retainedResult = updatedResults.candidateDateResults.single { it.candidateDateRangeId == retainedId }
         assertEquals(previousRetainedResult.availableMembers, retainedResult.availableMembers)
         val addedResult = updatedResults.candidateDateResults.single { it.candidateDateRangeId == addedId }
-        assertEquals(listOf(context.meeting.createdBy.id), addedResult.availableMembers.map { it.groupMemberId })
+        assertTrue(addedResult.availableMembers.isEmpty())
         assertEquals(1L, meetingAvailableDateRepository.count())
     }
 
@@ -275,69 +275,55 @@ class MeetingDatePollServiceTest {
     }
 
     @Test
-    fun `빈 선택으로 응답하면 미응답과 구분되는 완료 상태를 저장한다`() {
-        val context = savePollContext()
-
-        meetingDatePollService.respondDatePoll(
-            meetingId = requireNotNull(context.meeting.id),
-            userId = requireNotNull(context.member.user.id),
-            candidateDateRangeIds = emptyList(),
-        )
-
-        assertEquals(1L, meetingScheduleResponseRepository.count())
-        assertEquals(0L, meetingAvailableDateRepository.count())
-    }
-
-    @Test
-    fun `조율 현황에서 가능 불가 멤버와 응답 진행률을 계산한다`() {
+    fun `참여자의 투표 집계는 날짜 확정 이후에도 유지된다`() {
         val context = savePollResultsContext()
+        val meetingId = requireNotNull(context.meeting.id)
+        val voterUserId = requireNotNull(context.firstMember.user.id)
         val firstCandidateId = requireNotNull(context.candidates[0].id)
         val secondCandidateId = requireNotNull(context.candidates[1].id)
 
         meetingDatePollService.respondDatePoll(
-            meetingId = requireNotNull(context.meeting.id),
-            userId = requireNotNull(context.firstMember.user.id),
+            meetingId = meetingId,
+            userId = voterUserId,
             candidateDateRangeIds = listOf(firstCandidateId, secondCandidateId),
         )
         meetingDatePollService.respondDatePoll(
-            meetingId = requireNotNull(context.meeting.id),
+            meetingId = meetingId,
             userId = requireNotNull(context.secondMember.user.id),
             candidateDateRangeIds = listOf(secondCandidateId),
         )
         meetingDatePollService.respondDatePoll(
-            meetingId = requireNotNull(context.meeting.id),
+            meetingId = meetingId,
             userId = requireNotNull(context.unavailableMember.user.id),
             candidateDateRangeIds = emptyList(),
         )
 
-        val result =
-            meetingDatePollService.getDatePollResults(
-                meetingId = requireNotNull(context.meeting.id),
-                userId = requireNotNull(context.firstMember.user.id),
-            )
+        val result = meetingDatePollService.getDatePollResults(meetingId, voterUserId)
 
         assertEquals(5, result.totalParticipantCount)
-        assertEquals(4, result.respondedParticipantCount)
-        assertEquals(listOf(3, 2, 1), result.candidateDateResults.map { it.availableCount })
+        assertEquals(3, result.respondedParticipantCount)
+        assertEquals(listOf(2, 1, 0), result.candidateDateResults.map { it.availableCount })
         assertEquals(listOf(1, 2, 3), result.candidateDateResults.map { it.rank })
 
         val mostAvailableCandidate = result.candidateDateResults.first()
         assertEquals(secondCandidateId, mostAvailableCandidate.candidateDateRangeId)
         assertEquals(
-            listOf("생성자", "참여자1", "참여자2"),
+            listOf("참여자1", "참여자2"),
             mostAvailableCandidate.availableMembers.map { it.nickname },
         )
+        val leastAvailableCandidate = result.candidateDateResults.last()
+        assertTrue(leastAvailableCandidate.availableMembers.isEmpty())
         assertEquals(
-            listOf("모두불가"),
-            mostAvailableCandidate.unavailableMembers.map { it.nickname },
+            listOf(listOf("모두불가"), listOf("참여자2", "모두불가"), listOf("참여자1", "참여자2", "모두불가")),
+            result.candidateDateResults.map { candidate -> candidate.unavailableMembers.map { it.nickname } },
         )
 
-        val leastAvailableCandidate = result.candidateDateResults.last()
-        assertEquals(listOf("생성자"), leastAvailableCandidate.availableMembers.map { it.nickname })
-        assertEquals(
-            listOf("참여자1", "참여자2", "모두불가"),
-            leastAvailableCandidate.unavailableMembers.map { it.nickname },
-        )
+        val ownerUserId = requireNotNull(context.meeting.owner.user.id)
+        assertTrue(meetingDatePollService.confirmMeetingDate(meetingId, ownerUserId, secondCandidateId))
+        entityManager.flush()
+        entityManager.clear()
+
+        assertEquals(result, meetingDatePollService.getDatePollResults(meetingId, voterUserId))
     }
 
     @Test
@@ -407,24 +393,38 @@ class MeetingDatePollServiceTest {
     }
 
     @Test
-    fun `만남 생성자는 후보 일정에 응답할 수 없다`() {
+    fun `생성자는 후보 일정에 투표할 수 있다`() {
         val context = savePollContext()
+        val meetingId = requireNotNull(context.meeting.id)
+        val creatorUserId = requireNotNull(context.creator.user.id)
+        val selectedCandidateId = requireNotNull(context.candidates.first().id)
+
+        meetingDatePollService.respondDatePoll(meetingId, creatorUserId, listOf(selectedCandidateId))
+
+        val savedSelection = meetingAvailableDateRepository.findAllWithResponseParticipantAndCandidateByMeetingId(meetingId).single()
+        assertEquals(context.creator.id, savedSelection.response.participant.groupMember.id)
+        assertEquals(selectedCandidateId, savedSelection.candidateDateRange.id)
+    }
+
+    @Test
+    fun `생성자는 날짜 확정 이후에 투표를 제출할 수 없다`() {
+        val context = savePollContext()
+        val meetingId = requireNotNull(context.meeting.id)
+        val creatorUserId = requireNotNull(context.creator.user.id)
+        val candidateId = requireNotNull(context.candidates.first().id)
+        meetingDatePollService.confirmMeetingDate(meetingId, creatorUserId, candidateId)
 
         val exception =
             assertFailsWith<BusinessException> {
-                meetingDatePollService.respondDatePoll(
-                    meetingId = requireNotNull(context.meeting.id),
-                    userId = requireNotNull(context.creator.user.id),
-                    candidateDateRangeIds = emptyList(),
-                )
+                meetingDatePollService.respondDatePoll(meetingId, creatorUserId, listOf(candidateId))
             }
 
-        assertEquals(MeetingErrorCode.CREATOR_CANNOT_RESPOND_DATE_POLL, exception.errorCode)
+        assertEquals(MeetingErrorCode.DATE_POLL_NOT_SCHEDULING, exception.errorCode)
         assertEquals(0L, meetingScheduleResponseRepository.count())
     }
 
     @Test
-    fun `다른 만남의 후보 일정 ID로 응답할 수 없다`() {
+    fun `생성자는 다른 만남의 후보 일정 ID로 응답할 수 없다`() {
         val context = savePollContext()
         val otherMeeting = meetingRepository.saveAndFlush(createPollMeeting(context.group, context.creator))
         val otherCandidate =
@@ -440,7 +440,7 @@ class MeetingDatePollServiceTest {
             assertFailsWith<BusinessException> {
                 meetingDatePollService.respondDatePoll(
                     meetingId = requireNotNull(context.meeting.id),
-                    userId = requireNotNull(context.member.user.id),
+                    userId = requireNotNull(context.creator.user.id),
                     candidateDateRangeIds = listOf(requireNotNull(otherCandidate.id)),
                 )
             }
