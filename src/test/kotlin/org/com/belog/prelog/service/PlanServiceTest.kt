@@ -354,20 +354,45 @@ class PlanServiceTest {
     }
 
     @Test
-    fun `다른 요청이 이미 같은 URL을 저장했으면 늦게 도착한 추출 결과를 적용하지 않는다`() {
+    fun `다른 요청이 같은 URL의 위치 추출 실패를 먼저 저장하면 늦은 성공을 반영한다`() {
         val plan = stubLocationUpdate()
         val location = resolvedLocation(MapProvider.KAKAO)
         `when`(locationResolver.provider).thenReturn(MapProvider.KAKAO)
         `when`(locationResolver.resolve(KAKAO_MAP_URL)).thenAnswer {
             plan.updateLocation(PlanCategory.CAFE, "다른 요청의 제목", KAKAO_MAP_URL)
-            plan.resolveLocation(location)
-            PlanLocationResolution.ProviderFailed(MapProvider.KAKAO)
+            plan.failLocationResolution(MapProvider.KAKAO)
+            PlanLocationResolution.Resolved(location)
+        }
+
+        updateLocationPlan(KAKAO_MAP_URL)
+
+        assertEquals(KAKAO_MAP_URL, plan.url)
+        assertEquals(LocationResolutionStatus.RESOLVED, plan.locationStatus)
+        assertSame(location, plan.location)
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = [true, false])
+    fun `다른 요청이 같은 URL의 좌표를 먼저 저장하면 늦게 도착한 결과와 관계없이 좌표를 유지한다`(lateResultSucceeded: Boolean) {
+        val plan = stubLocationUpdate()
+        val storedLocation = resolvedLocation(MapProvider.KAKAO)
+        val lateResult =
+            if (lateResultSucceeded) {
+                PlanLocationResolution.Resolved(resolvedLocation(MapProvider.KAKAO, latitude = "37.50"))
+            } else {
+                PlanLocationResolution.ProviderFailed(MapProvider.KAKAO)
+            }
+        `when`(locationResolver.provider).thenReturn(MapProvider.KAKAO)
+        `when`(locationResolver.resolve(KAKAO_MAP_URL)).thenAnswer {
+            plan.updateLocation(PlanCategory.CAFE, "다른 요청의 제목", KAKAO_MAP_URL)
+            plan.resolveLocation(storedLocation)
+            lateResult
         }
 
         updateLocationPlan(KAKAO_MAP_URL)
 
         assertEquals(LocationResolutionStatus.RESOLVED, plan.locationStatus)
-        assertSame(location, plan.location)
+        assertSame(storedLocation, plan.location)
     }
 
     @ParameterizedTest
@@ -827,13 +852,16 @@ class PlanServiceTest {
             content = null,
         )
 
-    private fun resolvedLocation(provider: MapProvider = MapProvider.GOOGLE): PlanLocation =
+    private fun resolvedLocation(
+        provider: MapProvider = MapProvider.GOOGLE,
+        latitude: String = "35.16",
+    ): PlanLocation =
         PlanLocation.create(
             provider = provider,
             externalPlaceId = "123",
             placeName = "지도 장소",
             address = "지도 주소",
-            latitude = BigDecimal("35.16"),
+            latitude = BigDecimal(latitude),
             longitude = BigDecimal("126.85"),
         )
 
