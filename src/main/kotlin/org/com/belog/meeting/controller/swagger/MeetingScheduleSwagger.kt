@@ -246,8 +246,8 @@ interface MeetingScheduleSwagger {
     @Operation(
         summary = "내 가능한 후보 일정 응답",
         description =
-            "만남 생성자를 제외한 참여자가 참석 가능한 후보 일정을 한 번만 제출합니다. " +
-                "빈 배열은 모든 후보 일정에 참석할 수 없다는 응답이며, 제출 후에는 변경할 수 없습니다.",
+            "일정 조율 중 만남 생성자를 제외한 참여자가 참석 가능한 후보 일정 전체를 제출합니다. " +
+                "다시 제출하면 본인의 기존 선택을 모두 교체합니다. 빈 배열도 모든 후보 일정에 참석할 수 없다는 응답으로 집계됩니다.",
     )
     @ApiResponses(
         value = [
@@ -308,14 +308,13 @@ interface MeetingScheduleSwagger {
             ),
             ApiResponse(
                 responseCode = "409",
-                description = "일정 조율 중이 아니거나 이미 응답함",
+                description = "일정 조율 중이 아님",
                 content = [
                     Content(
                         mediaType = MediaType.APPLICATION_JSON_VALUE,
                         schema = Schema(implementation = CommonResponse::class),
                         examples = [
                             ExampleObject(name = "일정 조율 종료", value = DATE_POLL_NOT_SCHEDULING_EXAMPLE),
-                            ExampleObject(name = "응답 완료", value = DATE_POLL_ALREADY_RESPONDED_EXAMPLE),
                         ],
                     ),
                 ],
@@ -576,9 +575,6 @@ private const val CREATOR_CANNOT_RESPOND_EXAMPLE =
 
 private const val DATE_POLL_NOT_SCHEDULING_EXAMPLE =
     """{"code":"MEETING-E014","message":"일정 조율 중인 만남에만 응답할 수 있습니다.","data":{"fieldErrors":[],"timestamp":"2026-09-22T00:00:00Z"}}"""
-
-private const val DATE_POLL_ALREADY_RESPONDED_EXAMPLE =
-    """{"code":"MEETING-E015","message":"후보 일정 응답을 이미 완료했습니다.","data":{"fieldErrors":[],"timestamp":"2026-09-22T00:00:00Z"}}"""
 
 private const val DUPLICATE_AVAILABLE_DATE_EXAMPLE =
     """{"code":"MEETING-E016","message":"중복된 후보 일정이 선택되었습니다.","data":{"fieldErrors":[],"timestamp":"2026-09-22T00:00:00Z"}}"""
