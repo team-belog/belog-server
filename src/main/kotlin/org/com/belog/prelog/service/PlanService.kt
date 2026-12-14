@@ -233,17 +233,46 @@ class PlanService(
         title: String,
         content: String,
     ): Plan {
-        val plan = findPlan(planId)
-        val groupMember = groupMemberFinder.findActiveMember(plan.meeting.group, userId)
-        if (!plan.isCreatedBy(groupMember)) {
-            throw BusinessException(PreLogErrorCode.PLAN_UPDATE_FORBIDDEN)
-        }
+        val plan = requirePlanAuthor(findPlan(planId), userId)
         if (plan.type != PlanType.MEMO) {
             throw BusinessException(PreLogErrorCode.PLAN_UPDATE_NOT_SUPPORTED)
         }
 
         try {
             plan.updateMemo(category = category, title = title, content = content)
+        } catch (exception: IllegalArgumentException) {
+            throw BusinessException(PreLogErrorCode.INVALID_PLAN, exception)
+        }
+
+        return plan
+    }
+
+    // null이면 새 URL의 위치를 쓰기 트랜잭션 밖에서 추출한 뒤 다시 호출한다.
+    @Transactional
+    fun tryUpdateLocationPlan(
+        planId: Long,
+        userId: Long,
+        category: PlanCategory,
+        title: String,
+        url: String,
+        locationResolution: PlanLocationResolution?,
+    ): Plan? {
+        val plan = requirePlanAuthor(findPlanForUpdate(planId), userId)
+        if (plan.type != PlanType.LOCATION) {
+            throw BusinessException(PreLogErrorCode.INVALID_PLAN)
+        }
+
+        try {
+            val urlChanged = plan.url != Plan.normalizeUrl(url)
+            if (urlChanged && locationResolution == null) {
+                Plan.normalizeTitle(title)
+                return null
+            }
+
+            plan.updateLocation(category = category, title = title, url = url)
+            if (urlChanged) {
+                plan.applyLocationResolution(checkNotNull(locationResolution))
+            }
         } catch (exception: IllegalArgumentException) {
             throw BusinessException(PreLogErrorCode.INVALID_PLAN, exception)
         }
@@ -292,12 +321,26 @@ class PlanService(
         planId: Long,
         userId: Long,
     ): Plan {
-        val plan = findPlan(planId)
-        val meeting = plan.meeting
-        groupMemberFinder.findActiveMember(meeting.group, userId)
+        val plan = findPlanForUpdate(planId)
+        groupMemberFinder.findActiveMember(plan.meeting.group, userId)
 
         return plan
     }
+
+    private fun requirePlanAuthor(
+        plan: Plan,
+        userId: Long,
+    ): Plan {
+        val groupMember = groupMemberFinder.findActiveMember(plan.meeting.group, userId)
+        if (!plan.isCreatedBy(groupMember)) {
+            throw BusinessException(PreLogErrorCode.PLAN_UPDATE_FORBIDDEN)
+        }
+        return plan
+    }
+
+    private fun findPlanForUpdate(planId: Long): Plan =
+        planRepository.findActiveByIdForUpdate(planId)
+            ?: throw BusinessException(PreLogErrorCode.PLAN_NOT_FOUND)
 
     private fun findPlan(planId: Long): Plan =
         planRepository.findByIdWithMeetingAndCreator(planId)
