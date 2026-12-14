@@ -277,7 +277,7 @@ class GroupService(
                         meetingId = meetingId,
                         name = meeting.name,
                         isMeetingOwner = meeting.isOwnedBy(currentMember),
-                        hasResponded = meeting.isCreatedBy(currentMember) || meetingId in respondedMeetingIds,
+                        hasResponded = meetingId in respondedMeetingIds,
                         participants = participants,
                         participantCount = participants.size,
                     )

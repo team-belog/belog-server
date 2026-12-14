@@ -94,12 +94,24 @@ class GroupDetailServiceTest {
         )
         assertEquals(1, ownerResult.schedulingMeetings.single().participantCount)
         assertEquals(2, ownerResult.activeMeetings.single().participantCount)
-        assertTrue(ownerResult.schedulingMeetings.single().hasResponded)
-        assertFalse(groupOwnerResult.schedulingMeetings.single().hasResponded)
         assertTrue(ownerResult.schedulingMeetings.single().isMeetingOwner)
         assertTrue(ownerResult.activeMeetings.single().isMeetingOwner)
         assertFalse(groupOwnerResult.schedulingMeetings.single().isMeetingOwner)
         assertFalse(groupOwnerResult.activeMeetings.single().isMeetingOwner)
+    }
+
+    @Test
+    fun `만남 생성자의 투표 완료 여부는 응답 기록으로 판단한다`() {
+        stubMeetings()
+        `when`(responseRepository.findRespondedMeetingIds(listOf(10L), 2L)).thenReturn(emptyList())
+
+        val beforeResponse = service.getGroup(1L, 2L)
+        assertFalse(beforeResponse.schedulingMeetings.single().hasResponded)
+
+        `when`(responseRepository.findRespondedMeetingIds(listOf(10L), 2L)).thenReturn(listOf(10L))
+
+        val afterResponse = service.getGroup(1L, 2L)
+        assertTrue(afterResponse.schedulingMeetings.single().hasResponded)
     }
 
     @Test
@@ -128,8 +140,6 @@ class GroupDetailServiceTest {
         val afterDelegation = successorResult.schedulingMeetings.single()
         assertEquals(afterDelegation.participants, successorResult.activeMeetings.single().participants)
         assertEquals(afterDelegation.participantCount, successorResult.activeMeetings.single().participantCount)
-        assertFalse(successorResult.schedulingMeetings.single().hasResponded)
-        assertTrue(previousOwnerResult.schedulingMeetings.single().hasResponded)
         assertTrue(successorResult.schedulingMeetings.single().isMeetingOwner)
         assertTrue(successorResult.activeMeetings.single().isMeetingOwner)
         assertFalse(previousOwnerResult.schedulingMeetings.single().isMeetingOwner)
