@@ -3,6 +3,7 @@ package org.com.belog.prelog.service
 import org.com.belog.global.error.BusinessException
 import org.com.belog.group.service.GroupMemberFinder
 import org.com.belog.prelog.code.PreLogErrorCode
+import org.com.belog.prelog.domain.LocationResolutionStatus
 import org.com.belog.prelog.domain.Plan
 import org.com.belog.prelog.domain.PlanCategory
 import org.com.belog.prelog.domain.PlanType
@@ -30,23 +31,31 @@ class PlanUpdateService(
         url: String?,
         content: String?,
     ): Plan {
-        val updatedPlan =
-            transactionTemplate.execute {
-                tryUpdatePlan(planId, userId, category, title, url, content)
-            }
-        if (updatedPlan != null) {
-            return updatedPlan
-        }
+        val attempt =
+            checkNotNull(
+                transactionTemplate.execute {
+                    tryUpdatePlan(planId, userId, category, title, url, content)
+                },
+            )
+        val lookup = attempt.locationLookup ?: return attempt.plan
 
         val resolution = planLocationService.resolveLocation(checkNotNull(url))
         return checkNotNull(
             transactionTemplate.execute {
-                tryUpdatePlan(planId, userId, category, title, url, content, resolution)
+                tryUpdatePlan(
+                    planId,
+                    userId,
+                    category,
+                    title,
+                    url,
+                    content,
+                    resolution,
+                    retryFailedLocation = lookup == LocationLookup.RETRY_FAILED,
+                )
             },
-        )
+        ).plan
     }
 
-    // null이면 새 URL의 위치를 쓰기 트랜잭션 밖에서 추출한 뒤 다시 호출한다.
     private fun tryUpdatePlan(
         planId: Long,
         userId: Long,
@@ -55,7 +64,8 @@ class PlanUpdateService(
         url: String?,
         content: String?,
         locationResolution: PlanLocationResolution? = null,
-    ): Plan? {
+        retryFailedLocation: Boolean = false,
+    ): UpdateAttempt {
         val plan =
             planRepository.findActiveByIdForUpdate(planId)
                 ?: throw BusinessException(PreLogErrorCode.PLAN_NOT_FOUND)
@@ -79,13 +89,16 @@ class PlanUpdateService(
                     }
 
                     val urlChanged = plan.url != Plan.normalizeUrl(url)
-                    if (urlChanged && locationResolution == null) {
+                    val locationFailed = plan.locationStatus == LocationResolutionStatus.FAILED
+                    if (locationResolution == null && (urlChanged || locationFailed)) {
                         Plan.normalizeTitle(title)
-                        return null
+                        val lookup = if (urlChanged) LocationLookup.NEW_URL else LocationLookup.RETRY_FAILED
+                        return UpdateAttempt(plan, lookup)
                     }
 
                     plan.updateLocation(category = category, title = title, url = url)
-                    if (urlChanged) {
+                    val retrySucceeded = retryFailedLocation && locationFailed && locationResolution is PlanLocationResolution.Resolved
+                    if (urlChanged || retrySucceeded) {
                         plan.applyLocationResolution(checkNotNull(locationResolution))
                     }
                 }
@@ -94,6 +107,16 @@ class PlanUpdateService(
             throw BusinessException(PreLogErrorCode.INVALID_PLAN, exception)
         }
 
-        return plan
+        return UpdateAttempt(plan)
+    }
+
+    private data class UpdateAttempt(
+        val plan: Plan,
+        val locationLookup: LocationLookup? = null,
+    )
+
+    private enum class LocationLookup {
+        NEW_URL,
+        RETRY_FAILED,
     }
 }

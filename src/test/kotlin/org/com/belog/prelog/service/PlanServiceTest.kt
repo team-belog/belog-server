@@ -319,6 +319,22 @@ class PlanServiceTest {
     }
 
     @Test
+    fun `위치 추출에 실패한 계획을 같은 URL로 저장하면 위치를 다시 추출한다`() {
+        val plan = stubLocationUpdate(locationUrl = KAKAO_MAP_URL)
+        plan.failLocationResolution(MapProvider.KAKAO)
+        val location = resolvedLocation(MapProvider.KAKAO)
+        `when`(locationResolver.provider).thenReturn(MapProvider.KAKAO)
+        `when`(locationResolver.resolve(KAKAO_MAP_URL)).thenReturn(PlanLocationResolution.Resolved(location))
+
+        assertSame(plan, updateLocationPlan(" $KAKAO_MAP_URL "))
+
+        assertEquals(KAKAO_MAP_URL, plan.url)
+        assertEquals("새로운 장소", plan.title)
+        assertEquals(LocationResolutionStatus.RESOLVED, plan.locationStatus)
+        assertSame(location, plan.location)
+    }
+
+    @Test
     fun `새 지도 URL을 추출해 링크와 위치를 함께 변경한다`() {
         val plan = stubLocationUpdate()
         plan.resolveLocation(resolvedLocation())
