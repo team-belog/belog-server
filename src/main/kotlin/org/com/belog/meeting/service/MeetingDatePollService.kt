@@ -190,10 +190,6 @@ class MeetingDatePollService(
             throw BusinessException(MeetingErrorCode.DATE_POLL_NOT_SCHEDULING)
         }
 
-        val participantId = requireNotNull(participant.id)
-        if (meetingScheduleResponseRepository.findByMeetingIdAndParticipantIdForUpdate(meetingId, participantId) != null) {
-            throw BusinessException(MeetingErrorCode.DATE_POLL_ALREADY_RESPONDED)
-        }
         if (candidateDateRangeIds.distinct().size != candidateDateRangeIds.size) {
             throw BusinessException(MeetingErrorCode.DUPLICATE_AVAILABLE_DATE)
         }
@@ -211,18 +207,29 @@ class MeetingDatePollService(
             throw BusinessException(MeetingErrorCode.INVALID_AVAILABLE_DATE)
         }
 
+        val participantId = requireNotNull(participant.id)
+        val existingResponse = meetingScheduleResponseRepository.findByMeetingIdAndParticipantIdForUpdate(meetingId, participantId)
+        val respondedAt = Instant.now(clock)
         val response =
-            meetingScheduleResponseRepository.save(
-                MeetingScheduleResponse.create(
-                    meeting = meeting,
-                    participant = participant,
-                    respondedAt = Instant.now(clock),
-                ),
-            )
+            if (existingResponse == null) {
+                meetingScheduleResponseRepository.save(
+                    MeetingScheduleResponse.create(
+                        meeting = meeting,
+                        participant = participant,
+                        respondedAt = respondedAt,
+                    ),
+                )
+            } else {
+                meetingAvailableDateRepository.deleteAllByResponseParticipantIdIn(listOf(participantId))
+                existingResponse.resubmit(respondedAt)
+                existingResponse
+            }
         meetingAvailableDateRepository.saveAll(
             selectedCandidates.map { candidate -> MeetingAvailableDate.create(response, candidate) },
         )
-        notifyOwnerOfResponse(meeting, participant, userId)
+        if (existingResponse == null) {
+            notifyOwnerOfResponse(meeting, participant, userId)
+        }
     }
 
     @Transactional

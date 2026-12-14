@@ -41,6 +41,7 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 @SpringBootTest
 @ActiveProfiles("test")
@@ -96,51 +97,30 @@ class MeetingDatePollServiceConcurrencyTest {
     }
 
     @Test
-    fun `동일한 참여자가 동시에 응답해도 한 번만 저장된다`() {
-        val group = groupRepository.save(createGroup())
-        val creator = saveGroupMember(group, "creator-subject", "생성자")
-        val member = saveGroupMember(group, "member-subject", "참여자")
-        val meeting = meetingRepository.saveAndFlush(createPollMeeting(group, creator))
-        meetingParticipantRepository.saveAllAndFlush(
-            listOf(
-                MeetingParticipant.create(meeting, creator),
-                MeetingParticipant.create(meeting, member),
-            ),
-        )
-        val meetingId = requireNotNull(meeting.id)
-        val userId = requireNotNull(member.user.id)
-        val executor = Executors.newFixedThreadPool(CONCURRENT_RESPONSE_COUNT)
-        val startSignal = CountDownLatch(1)
+    fun `같은 참여자의 동시 재제출은 응답 한 건과 한 요청의 선택만 남긴다`() {
+        val (meetingId, _, memberId, firstId, secondId) = savePollContext()
+        meetingDatePollService.respondDatePoll(meetingId, memberId, listOf(firstId, secondId))
 
-        try {
-            val responses =
-                (1..CONCURRENT_RESPONSE_COUNT).map {
-                    executor.submit<MeetingErrorCode?> {
-                        startSignal.await()
-                        try {
-                            meetingDatePollService.respondDatePoll(meetingId, userId, emptyList())
-                            null
-                        } catch (exception: BusinessException) {
-                            exception.errorCode as MeetingErrorCode
-                        }
-                    }
-                }
+        val results =
+            runConcurrently(
+                { meetingDatePollService.respondDatePoll(meetingId, memberId, listOf(firstId)) },
+                { meetingDatePollService.respondDatePoll(meetingId, memberId, listOf(secondId)) },
+            )
 
-            startSignal.countDown()
-            val results = responses.map { response -> response.get(10, TimeUnit.SECONDS) }
-
-            assertEquals(1, results.count { it == null })
-            assertEquals(1, results.count { it == MeetingErrorCode.DATE_POLL_ALREADY_RESPONDED })
-            assertEquals(1L, meetingScheduleResponseRepository.count())
-            assertEquals(0L, meetingAvailableDateRepository.count())
-        } finally {
-            executor.shutdownNow()
-        }
+        assertEquals(listOf(null, null), results)
+        assertEquals(1L, meetingScheduleResponseRepository.count())
+        val selectedCandidateId =
+            meetingAvailableDateRepository
+                .findAllWithResponseParticipantAndCandidateByMeetingId(meetingId)
+                .single()
+                .candidateDateRange.id
+        assertTrue(selectedCandidateId in setOf(firstId, secondId))
+        assertEquals(1L, notificationRepository.count())
     }
 
     @Test
     fun `후보 삭제와 해당 후보의 투표가 겹치면 삭제된 후보의 선택이 남지 않는다`() {
-        val (meetingId, creatorId, memberId, removedId, replacement) = saveCandidateEditContext()
+        val (meetingId, creatorId, memberId, removedId, _, replacement) = savePollContext()
 
         val (editError, voteError) =
             runConcurrently(
@@ -161,7 +141,7 @@ class MeetingDatePollServiceConcurrencyTest {
 
     @Test
     fun `후보 삭제와 해당 후보의 확정이 겹치면 한 요청만 성공한다`() {
-        val (meetingId, creatorId, _, removedId, replacement) = saveCandidateEditContext()
+        val (meetingId, creatorId, _, removedId, _, replacement) = savePollContext()
 
         val (editError, confirmationError) =
             runConcurrently(
@@ -205,7 +185,7 @@ class MeetingDatePollServiceConcurrencyTest {
         }
     }
 
-    private fun saveCandidateEditContext(): CandidateEditContext {
+    private fun savePollContext(): PollContext {
         val group = groupRepository.save(createGroup())
         val creator = saveGroupMember(group, "creator-subject", "생성자")
         val member = saveGroupMember(group, "member-subject", "참여자")
@@ -214,26 +194,28 @@ class MeetingDatePollServiceConcurrencyTest {
         val removedDate = LocalDate.of(2026, 10, 1)
         val retainedDate = removedDate.plusDays(1)
         val addedDate = retainedDate.plusDays(1)
-        val (removed) =
+        val (removed, retained) =
             meetingCandidateDateRangeRepository.saveAllAndFlush(
                 listOf(removedDate, retainedDate).map { date ->
                     MeetingCandidateDateRange.create(meeting, MeetingDateRange(date, date), removedDate)
                 },
             )
-        return CandidateEditContext(
+        return PollContext(
             meetingId = requireNotNull(meeting.id),
             creatorId = requireNotNull(creator.user.id),
             memberId = requireNotNull(member.user.id),
             removedId = requireNotNull(removed.id),
+            retainedId = requireNotNull(retained.id),
             replacement = listOf(MeetingDateRange(retainedDate, retainedDate), MeetingDateRange(addedDate, addedDate)),
         )
     }
 
-    private data class CandidateEditContext(
+    private data class PollContext(
         val meetingId: Long,
         val creatorId: Long,
         val memberId: Long,
         val removedId: Long,
+        val retainedId: Long,
         val replacement: List<MeetingDateRange>,
     )
 
@@ -285,8 +267,6 @@ class MeetingDatePollServiceConcurrencyTest {
     }
 
     companion object {
-        private const val CONCURRENT_RESPONSE_COUNT = 2
-
         @Container
         @ServiceConnection
         @JvmField
