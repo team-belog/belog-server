@@ -85,11 +85,14 @@ class MeetingDatePollService(
         val responses = meetingScheduleResponseRepository.findAllWithParticipantByMeetingId(meetingId)
         val availableDates = meetingAvailableDateRepository.findAllWithResponseParticipantAndCandidateByMeetingId(meetingId)
 
-        val creatorParticipant =
-            participants.first { participant -> meeting.isCreatedBy(participant.groupMember) }
-        val creatorParticipantId = requireNotNull(creatorParticipant.id)
+        val implicitCreatorParticipantIds =
+            if (meeting.hasImplicitCreatorDatePollResponse()) {
+                participants.filter { meeting.isCreatedBy(it.groupMember) }.map { requireNotNull(it.id) }
+            } else {
+                emptyList()
+            }
         val respondedParticipantIds =
-            responses.mapTo(mutableSetOf()) { response -> requireNotNull(response.participant.id) }
+            responses.mapTo(implicitCreatorParticipantIds.toMutableSet()) { response -> requireNotNull(response.participant.id) }
         val selectedParticipantIdsByCandidateId =
             availableDates.groupBy(
                 keySelector = { availableDate -> requireNotNull(availableDate.candidateDateRange.id) },
@@ -105,8 +108,8 @@ class MeetingDatePollService(
             candidates
                 .map { candidate ->
                     val selectedParticipantIds = selectedParticipantIdsByCandidateId[requireNotNull(candidate.id)].orEmpty().toSet()
-                    val availableParticipantIds = selectedParticipantIds + creatorParticipantId
-                    val unavailableParticipantIds = respondedParticipantIds - selectedParticipantIds
+                    val availableParticipantIds = selectedParticipantIds + implicitCreatorParticipantIds
+                    val unavailableParticipantIds = respondedParticipantIds - availableParticipantIds
 
                     CandidateDatePollResult(
                         candidateDateRangeId = requireNotNull(candidate.id),
@@ -133,7 +136,7 @@ class MeetingDatePollService(
         return MeetingDatePollResults(
             meetingId = requireNotNull(meeting.id),
             totalParticipantCount = participants.size,
-            respondedParticipantCount = respondedParticipantIds.size + 1,
+            respondedParticipantCount = respondedParticipantIds.size,
             candidateDateResults = candidateResults,
         )
     }
@@ -183,9 +186,6 @@ class MeetingDatePollService(
         val meeting = findMeetingForUpdate(meetingId)
         val participant = findParticipantForUpdate(meetingId, userId)
         validateDatePollMeeting(meeting)
-        if (meeting.isCreatedBy(participant.groupMember)) {
-            throw BusinessException(MeetingErrorCode.CREATOR_CANNOT_RESPOND_DATE_POLL)
-        }
         if (meeting.status != MeetingStatus.SCHEDULING) {
             throw BusinessException(MeetingErrorCode.DATE_POLL_NOT_SCHEDULING)
         }

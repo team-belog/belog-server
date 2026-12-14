@@ -20,7 +20,6 @@ enum class MeetingErrorCode(
     MEETING_NOT_FOUND(HttpStatus.NOT_FOUND, "MEETING-E010", "만남을 찾을 수 없습니다."),
     NOT_MEETING_PARTICIPANT(HttpStatus.FORBIDDEN, "MEETING-E011", "해당 만남의 참여자가 아닙니다."),
     NOT_DATE_POLL_MEETING(HttpStatus.BAD_REQUEST, "MEETING-E012", "일정 조율 방식의 만남이 아닙니다."),
-    CREATOR_CANNOT_RESPOND_DATE_POLL(HttpStatus.FORBIDDEN, "MEETING-E013", "만남 생성자는 후보 일정에 응답할 수 없습니다."),
     DATE_POLL_NOT_SCHEDULING(HttpStatus.CONFLICT, "MEETING-E014", "일정 조율 중인 만남에만 응답할 수 있습니다."),
     DUPLICATE_AVAILABLE_DATE(HttpStatus.BAD_REQUEST, "MEETING-E016", "중복된 후보 일정이 선택되었습니다."),
     INVALID_AVAILABLE_DATE(HttpStatus.BAD_REQUEST, "MEETING-E017", "해당 만남의 후보 일정이 아닙니다."),
