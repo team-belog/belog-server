@@ -32,6 +32,8 @@ import org.springframework.boot.testcontainers.service.connection.ServiceConnect
 import org.springframework.context.annotation.Import
 import org.springframework.test.annotation.DirtiesContext
 import org.springframework.test.context.ActiveProfiles
+import org.springframework.transaction.PlatformTransactionManager
+import org.springframework.transaction.support.TransactionTemplate
 import org.testcontainers.junit.jupiter.Container
 import org.testcontainers.junit.jupiter.Testcontainers
 import org.testcontainers.mysql.MySQLContainer
@@ -40,7 +42,9 @@ import java.time.LocalDate
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.TimeoutException
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 
 @SpringBootTest
@@ -82,6 +86,9 @@ class MeetingDatePollServiceConcurrencyTest {
     @Autowired
     private lateinit var notificationOutboxRepository: NotificationOutboxRepository
 
+    @Autowired
+    private lateinit var transactionManager: PlatformTransactionManager
+
     @AfterEach
     fun cleanUp() {
         notificationOutboxRepository.deleteAllInBatch()
@@ -116,6 +123,40 @@ class MeetingDatePollServiceConcurrencyTest {
                 .candidateDateRange.id
         assertTrue(selectedCandidateId in setOf(firstId, secondId))
         assertEquals(1L, notificationRepository.count())
+    }
+
+    @Test
+    fun `날짜 확정 트랜잭션과 겹친 재제출은 기존 투표를 변경하지 못한다`() {
+        val (meetingId, creatorId, memberId, firstId, secondId) = savePollContext()
+        meetingDatePollService.respondDatePoll(meetingId, memberId, listOf(firstId))
+        val resultsBeforeConfirmation = meetingDatePollService.getDatePollResults(meetingId, memberId)
+        val executor = Executors.newSingleThreadExecutor()
+        val responseStarted = CountDownLatch(1)
+
+        try {
+            val response =
+                requireNotNull(
+                    TransactionTemplate(transactionManager).execute {
+                        assertTrue(meetingDatePollService.confirmMeetingDate(meetingId, creatorId, firstId))
+                        val pendingResponse =
+                            executor.submit<BusinessException> {
+                                responseStarted.countDown()
+                                assertFailsWith<BusinessException> {
+                                    meetingDatePollService.respondDatePoll(meetingId, memberId, listOf(secondId))
+                                }
+                            }
+                        assertTrue(responseStarted.await(10, TimeUnit.SECONDS))
+                        assertFailsWith<TimeoutException> { pendingResponse.get(1, TimeUnit.SECONDS) }
+                        pendingResponse
+                    },
+                )
+
+            assertEquals(MeetingErrorCode.DATE_POLL_NOT_SCHEDULING, response.get(10, TimeUnit.SECONDS).errorCode)
+            assertEquals(MeetingStatus.CONFIRMED, meetingRepository.findById(meetingId).orElseThrow().status)
+            assertEquals(resultsBeforeConfirmation, meetingDatePollService.getDatePollResults(meetingId, memberId))
+        } finally {
+            executor.shutdownNow()
+        }
     }
 
     @Test
