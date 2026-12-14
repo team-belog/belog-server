@@ -17,19 +17,24 @@ import org.com.belog.notification.domain.NotificationType
 import org.com.belog.notification.service.NotificationService
 import org.com.belog.notification.service.command.CreateNotificationCommand
 import org.com.belog.prelog.code.PreLogErrorCode
+import org.com.belog.prelog.domain.LocationResolutionStatus
 import org.com.belog.prelog.domain.MapProvider
 import org.com.belog.prelog.domain.Plan
 import org.com.belog.prelog.domain.PlanCategory
 import org.com.belog.prelog.domain.PlanLocation
 import org.com.belog.prelog.domain.PlanType
+import org.com.belog.prelog.infrastructure.PlanLocationResolver
+import org.com.belog.prelog.infrastructure.kakao.KakaoMapUrlDetector
 import org.com.belog.prelog.repository.PlanLikeRepository
 import org.com.belog.prelog.repository.PlanRepository
+import org.com.belog.prelog.service.result.PlanLocationResolution
 import org.com.belog.user.domain.User
 import org.com.belog.user.service.UserService
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.ValueSource
 import org.mockito.Mockito.any
+import org.mockito.Mockito.inOrder
 import org.mockito.Mockito.mock
 import org.mockito.Mockito.mockingDetails
 import org.mockito.Mockito.never
@@ -38,6 +43,10 @@ import org.mockito.Mockito.verifyNoInteractions
 import org.mockito.Mockito.`when`
 import org.springframework.data.domain.PageRequest
 import org.springframework.test.util.ReflectionTestUtils
+import org.springframework.transaction.PlatformTransactionManager
+import org.springframework.transaction.TransactionStatus
+import org.springframework.transaction.support.SimpleTransactionStatus
+import java.math.BigDecimal
 import java.time.Instant
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -67,6 +76,19 @@ class PlanServiceTest {
             userService,
         )
 
+    private val locationResolver = mock(PlanLocationResolver::class.java)
+    private val transactionManager =
+        mock(PlatformTransactionManager::class.java).also { manager ->
+            `when`(manager.getTransaction(any())).thenAnswer { SimpleTransactionStatus() }
+        }
+    private val planUpdateService =
+        PlanUpdateService(
+            planRepository,
+            groupMemberFinder,
+            PlanLocationService(planService, PlanMapUrlDetector(listOf(KakaoMapUrlDetector())), listOf(locationResolver)),
+            transactionManager,
+        )
+
     @ParameterizedTest
     @ValueSource(booleans = [true, false])
     fun `그룹 멤버가 메모 상세를 조회하면 작성자 여부에 따른 수정 권한을 반환한다`(isCreator: Boolean) {
@@ -75,6 +97,8 @@ class PlanServiceTest {
         val result = planService.getPlanDetail(planId = 20L, userId = 15L)
 
         assertEquals(20L, result.planId)
+        assertEquals(PlanType.MEMO, result.type)
+        assertNull(result.url)
         assertEquals(target.plan.category, result.category)
         assertEquals(target.plan.title, result.title)
         assertEquals(target.plan.content, result.content)
@@ -104,16 +128,17 @@ class PlanServiceTest {
         assertEquals(GroupErrorCode.NOT_GROUP_MEMBER, exception.errorCode)
     }
 
-    @Test
-    fun `위치 계획은 상세 조회할 수 없다`() {
-        stubPlanActionTarget(loginIsPlanCreator = true)
+    @ParameterizedTest
+    @ValueSource(booleans = [true, false])
+    fun `위치 계획 상세는 링크와 작성자 여부에 따른 수정 권한을 반환한다`(isCreator: Boolean) {
+        stubPlanActionTarget(loginIsPlanCreator = isCreator, locationUrl = KAKAO_MAP_URL)
 
-        val exception =
-            assertFailsWith<BusinessException> {
-                planService.getPlanDetail(planId = 20L, userId = 15L)
-            }
+        val result = planService.getPlanDetail(planId = 20L, userId = 15L)
 
-        assertEquals(PreLogErrorCode.PLAN_DETAIL_NOT_SUPPORTED, exception.errorCode)
+        assertEquals(PlanType.LOCATION, result.type)
+        assertEquals(KAKAO_MAP_URL, result.url)
+        assertNull(result.content)
+        assertEquals(isCreator, result.canEdit)
     }
 
     @Test
@@ -212,11 +237,12 @@ class PlanServiceTest {
         val target = stubPlanActionTarget(loginIsPlanCreator = true, type = PlanType.MEMO)
 
         val result =
-            planService.updateMemoPlan(
+            planUpdateService.updatePlan(
                 planId = 20L,
                 userId = 15L,
                 category = PlanCategory.CAFE,
                 title = "수정한 메모",
+                url = null,
                 content = "변경한 내용",
             )
 
@@ -228,21 +254,22 @@ class PlanServiceTest {
     }
 
     @Test
-    fun `위치 계획 작성자도 위치를 메모로 수정할 수 없다`() {
+    fun `저장된 위치 계획에 메모 본문을 제출하면 수정할 수 없다`() {
         val target = stubPlanActionTarget(loginIsPlanCreator = true)
 
         val exception =
             assertFailsWith<BusinessException> {
-                planService.updateMemoPlan(
+                planUpdateService.updatePlan(
                     planId = 20L,
                     userId = 15L,
                     category = PlanCategory.OTHER,
                     title = "수정 시도",
+                    url = null,
                     content = "변경 시도",
                 )
             }
 
-        assertEquals(PreLogErrorCode.PLAN_UPDATE_NOT_SUPPORTED, exception.errorCode)
+        assertEquals(PreLogErrorCode.PLAN_UPDATE_TYPE_MISMATCH, exception.errorCode)
         assertEquals(PlanType.LOCATION, target.plan.type)
         assertEquals(PlanCategory.RESTAURANT, target.plan.category)
         assertEquals("맛집", target.plan.title)
@@ -256,11 +283,12 @@ class PlanServiceTest {
 
         val exception =
             assertFailsWith<BusinessException> {
-                planService.updateMemoPlan(
+                planUpdateService.updatePlan(
                     planId = 20L,
                     userId = 15L,
                     category = PlanCategory.OTHER,
                     title = "수정 시도",
+                    url = null,
                     content = "수정할 수 없는 내용",
                 )
             }
@@ -269,6 +297,166 @@ class PlanServiceTest {
         assertEquals(PlanType.MEMO, target.plan.type)
         assertEquals("준비물", target.plan.title)
         assertEquals("가".repeat(Plan.CONTENT_MAX_LENGTH), target.plan.content)
+    }
+
+    @Test
+    fun `종료된 만남에서도 작성자는 같은 지도 URL의 위치와 고정을 유지하며 계획을 수정한다`() {
+        val plan = stubLocationUpdate(locationUrl = KAKAO_MAP_URL)
+        `when`(plan.meeting.isEnded()).thenReturn(true)
+        val location = resolvedLocation(MapProvider.KAKAO)
+        plan.resolveLocation(location)
+        plan.pin()
+
+        assertSame(plan, updateLocationPlan(" $KAKAO_MAP_URL "))
+
+        assertEquals(PlanCategory.CAFE, plan.category)
+        assertEquals("새로운 장소", plan.title)
+        assertEquals(KAKAO_MAP_URL, plan.url)
+        assertEquals(LocationResolutionStatus.RESOLVED, plan.locationStatus)
+        assertSame(location, plan.location)
+        assertTrue(plan.pinned)
+        verifyNoInteractions(locationResolver)
+    }
+
+    @Test
+    fun `위치 추출에 실패한 계획을 같은 URL로 저장하면 위치를 다시 추출한다`() {
+        val plan = stubLocationUpdate(locationUrl = KAKAO_MAP_URL)
+        plan.failLocationResolution(MapProvider.KAKAO)
+        val location = resolvedLocation(MapProvider.KAKAO)
+        `when`(locationResolver.provider).thenReturn(MapProvider.KAKAO)
+        `when`(locationResolver.resolve(KAKAO_MAP_URL)).thenReturn(PlanLocationResolution.Resolved(location))
+
+        assertSame(plan, updateLocationPlan(" $KAKAO_MAP_URL "))
+
+        assertEquals(KAKAO_MAP_URL, plan.url)
+        assertEquals("새로운 장소", plan.title)
+        assertEquals(LocationResolutionStatus.RESOLVED, plan.locationStatus)
+        assertSame(location, plan.location)
+    }
+
+    @Test
+    fun `새 지도 URL을 추출해 링크와 위치를 함께 변경한다`() {
+        val plan = stubLocationUpdate()
+        plan.resolveLocation(resolvedLocation())
+        val newLocation = resolvedLocation(MapProvider.KAKAO)
+        `when`(locationResolver.provider).thenReturn(MapProvider.KAKAO)
+        `when`(locationResolver.resolve(KAKAO_MAP_URL)).thenReturn(PlanLocationResolution.Resolved(newLocation))
+
+        assertSame(plan, updateLocationPlan(KAKAO_MAP_URL))
+
+        assertEquals(KAKAO_MAP_URL, plan.url)
+        assertEquals(LocationResolutionStatus.RESOLVED, plan.locationStatus)
+        assertSame(newLocation, plan.location)
+        val order = inOrder(transactionManager, locationResolver)
+        order.verify(transactionManager).commit(any(TransactionStatus::class.java))
+        order.verify(locationResolver).resolve(KAKAO_MAP_URL)
+        order.verify(transactionManager).commit(any(TransactionStatus::class.java))
+    }
+
+    @Test
+    fun `다른 요청이 같은 URL의 위치 추출 실패를 먼저 저장하면 늦은 성공을 반영한다`() {
+        val plan = stubLocationUpdate()
+        val location = resolvedLocation(MapProvider.KAKAO)
+        `when`(locationResolver.provider).thenReturn(MapProvider.KAKAO)
+        `when`(locationResolver.resolve(KAKAO_MAP_URL)).thenAnswer {
+            plan.updateLocation(PlanCategory.CAFE, "다른 요청의 제목", KAKAO_MAP_URL)
+            plan.failLocationResolution(MapProvider.KAKAO)
+            PlanLocationResolution.Resolved(location)
+        }
+
+        updateLocationPlan(KAKAO_MAP_URL)
+
+        assertEquals(KAKAO_MAP_URL, plan.url)
+        assertEquals(LocationResolutionStatus.RESOLVED, plan.locationStatus)
+        assertSame(location, plan.location)
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = [true, false])
+    fun `다른 요청이 같은 URL의 좌표를 먼저 저장하면 늦게 도착한 결과와 관계없이 좌표를 유지한다`(lateResultSucceeded: Boolean) {
+        val plan = stubLocationUpdate()
+        val storedLocation = resolvedLocation(MapProvider.KAKAO)
+        val lateResult =
+            if (lateResultSucceeded) {
+                PlanLocationResolution.Resolved(resolvedLocation(MapProvider.KAKAO, latitude = "37.50"))
+            } else {
+                PlanLocationResolution.ProviderFailed(MapProvider.KAKAO)
+            }
+        `when`(locationResolver.provider).thenReturn(MapProvider.KAKAO)
+        `when`(locationResolver.resolve(KAKAO_MAP_URL)).thenAnswer {
+            plan.updateLocation(PlanCategory.CAFE, "다른 요청의 제목", KAKAO_MAP_URL)
+            plan.resolveLocation(storedLocation)
+            lateResult
+        }
+
+        updateLocationPlan(KAKAO_MAP_URL)
+
+        assertEquals(LocationResolutionStatus.RESOLVED, plan.locationStatus)
+        assertSame(storedLocation, plan.location)
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = [true, false])
+    fun `새 URL에 좌표가 없으면 이전 링크의 위치를 제거한다`(providerFailed: Boolean) {
+        val plan = stubLocationUpdate()
+        plan.resolveLocation(resolvedLocation())
+        val url = if (providerFailed) KAKAO_MAP_URL else "https://example.com/new"
+        if (providerFailed) {
+            `when`(locationResolver.provider).thenReturn(MapProvider.KAKAO)
+            `when`(locationResolver.resolve(url)).thenReturn(PlanLocationResolution.ProviderFailed(MapProvider.KAKAO))
+        }
+
+        updateLocationPlan(url)
+
+        assertEquals(url, plan.url)
+        if (providerFailed) {
+            assertEquals(LocationResolutionStatus.FAILED, plan.locationStatus)
+            val location = requireNotNull(plan.location)
+            assertEquals(MapProvider.KAKAO, location.provider)
+            assertNull(location.latitude)
+            assertNull(location.longitude)
+            assertNull(location.address)
+        } else {
+            assertEquals(LocationResolutionStatus.NOT_APPLICABLE, plan.locationStatus)
+            assertNull(plan.location)
+            verifyNoInteractions(locationResolver)
+        }
+    }
+
+    @Test
+    fun `위치 작성자가 아니면 외부 조회 없이 수정을 거절한다`() {
+        val plan = stubLocationUpdate(loginIsPlanCreator = false)
+
+        val exception = assertFailsWith<BusinessException> { updateLocationPlan(KAKAO_MAP_URL) }
+
+        assertEquals(PreLogErrorCode.PLAN_UPDATE_FORBIDDEN, exception.errorCode)
+        assertEquals("https://example.com/place", plan.url)
+        verifyNoInteractions(locationResolver)
+    }
+
+    @Test
+    fun `저장된 메모에 링크를 제출하면 외부 조회 없이 거절한다`() {
+        val plan = stubPlanActionTarget(loginIsPlanCreator = true, type = PlanType.MEMO).plan
+
+        val exception = assertFailsWith<BusinessException> { updateLocationPlan(KAKAO_MAP_URL) }
+
+        assertEquals(PreLogErrorCode.PLAN_UPDATE_TYPE_MISMATCH, exception.errorCode)
+        assertNull(plan.url)
+        verifyNoInteractions(locationResolver)
+    }
+
+    @Test
+    fun `잘못된 URL을 거절하고 기존 위치를 유지한다`() {
+        val plan = stubLocationUpdate()
+        val location = resolvedLocation()
+        plan.resolveLocation(location)
+
+        val exception = assertFailsWith<BusinessException> { updateLocationPlan("ftp://example.com") }
+
+        assertEquals(PreLogErrorCode.INVALID_PLAN, exception.errorCode)
+        assertEquals("https://example.com/place", plan.url)
+        assertEquals("맛집", plan.title)
+        assertSame(location, plan.location)
     }
 
     @Test
@@ -311,11 +499,12 @@ class PlanServiceTest {
 
         val updateException =
             assertFailsWith<BusinessException> {
-                planService.updateMemoPlan(
+                planUpdateService.updatePlan(
                     planId = 20L,
                     userId = 15L,
                     category = PlanCategory.CAFE,
                     title = "카페",
+                    url = null,
                     content = "내용",
                 )
             }
@@ -352,7 +541,7 @@ class PlanServiceTest {
         val context = meetingContext()
         val plan = mock(Plan::class.java)
         `when`(plan.meeting).thenReturn(context.meeting)
-        `when`(planRepository.findByIdWithMeetingAndCreator(20L)).thenReturn(plan)
+        `when`(planRepository.findActiveByIdForUpdate(20L)).thenReturn(plan)
         `when`(groupMemberRepository.findByGroupIdAndUserIdAndWithdrawnAtIsNull(3L, 15L)).thenReturn(null)
 
         val pinException =
@@ -597,7 +786,7 @@ class PlanServiceTest {
         }
 
         `when`(groupMemberRepository.findByGroupIdAndUserIdAndWithdrawnAtIsNull(3L, 15L)).thenReturn(loginGroupMember)
-        `when`(planRepository.findByIdWithMeetingAndCreator(20L)).thenReturn(plan)
+        `when`(planRepository.findActiveByIdForUpdate(20L)).thenReturn(plan)
 
         return plan
     }
@@ -606,6 +795,7 @@ class PlanServiceTest {
         loginIsPlanCreator: Boolean,
         loginIsMeetingCreator: Boolean = false,
         type: PlanType = PlanType.LOCATION,
+        locationUrl: String = "https://example.com/place",
     ): PlanActionTarget {
         val context = meetingContext()
         val planCreator = mock(GroupMember::class.java)
@@ -625,7 +815,7 @@ class PlanServiceTest {
                         creator = planCreator,
                         category = PlanCategory.RESTAURANT,
                         title = "맛집",
-                        url = "https://example.com/place",
+                        url = locationUrl,
                     )
 
                 PlanType.MEMO ->
@@ -641,10 +831,39 @@ class PlanServiceTest {
 
         `when`(groupMemberRepository.findByGroupIdAndUserIdAndWithdrawnAtIsNull(3L, 15L)).thenReturn(loginGroupMember)
         `when`(planRepository.findByIdWithMeetingAndCreator(20L)).thenReturn(plan)
+        `when`(planRepository.findActiveByIdForUpdate(20L)).thenReturn(plan)
         `when`(context.meeting.isCreatedBy(loginGroupMember)).thenReturn(loginIsMeetingCreator)
 
         return PlanActionTarget(plan)
     }
+
+    private fun stubLocationUpdate(
+        loginIsPlanCreator: Boolean = true,
+        locationUrl: String = "https://example.com/place",
+    ): Plan = stubPlanActionTarget(loginIsPlanCreator = loginIsPlanCreator, locationUrl = locationUrl).plan
+
+    private fun updateLocationPlan(url: String): Plan =
+        planUpdateService.updatePlan(
+            planId = 20L,
+            userId = 15L,
+            category = PlanCategory.CAFE,
+            title = "  새로운 장소  ",
+            url = url,
+            content = null,
+        )
+
+    private fun resolvedLocation(
+        provider: MapProvider = MapProvider.GOOGLE,
+        latitude: String = "35.16",
+    ): PlanLocation =
+        PlanLocation.create(
+            provider = provider,
+            externalPlaceId = "123",
+            placeName = "지도 장소",
+            address = "지도 주소",
+            latitude = BigDecimal(latitude),
+            longitude = BigDecimal("126.85"),
+        )
 
     private fun getPlans() =
         planService.getPlans(
@@ -666,5 +885,6 @@ class PlanServiceTest {
 
     companion object {
         private const val CREATOR_GROUP_MEMBER_ID = 30L
+        private const val KAKAO_MAP_URL = "https://place.map.kakao.com/123456"
     }
 }

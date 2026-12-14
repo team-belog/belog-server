@@ -134,6 +134,24 @@ class Plan protected constructor(
         this.content = normalizedContent
     }
 
+    fun updateLocation(
+        category: PlanCategory,
+        title: String,
+        url: String,
+    ) {
+        require(type == PlanType.LOCATION) { "위치 계획만 수정할 수 있습니다." }
+        val normalizedTitle = normalizeTitle(title)
+        val normalizedUrl = normalizeUrl(url)
+
+        this.category = category
+        this.title = normalizedTitle
+        if (this.url != normalizedUrl) {
+            this.url = normalizedUrl
+            this.location = null
+            this.locationStatus = LocationResolutionStatus.NOT_APPLICABLE
+        }
+    }
+
     fun resolveLocation(location: PlanLocation) {
         require(type == PlanType.LOCATION && url != null) {
             "위치 계획에만 위치 정보를 저장할 수 있습니다."
@@ -232,7 +250,7 @@ class Plan protected constructor(
             }
         }
 
-        private fun normalizeTitle(title: String): String {
+        internal fun normalizeTitle(title: String): String {
             val normalizedTitle = title.trim()
             require(normalizedTitle.length in TITLE_MIN_LENGTH..TITLE_MAX_LENGTH) {
                 "계획 제목은 ${TITLE_MIN_LENGTH}자 이상 ${TITLE_MAX_LENGTH}자 이하여야 합니다."
@@ -240,7 +258,7 @@ class Plan protected constructor(
             return normalizedTitle
         }
 
-        private fun normalizeUrl(url: String): String {
+        internal fun normalizeUrl(url: String): String {
             val normalizedUrl = url.trim()
             require(normalizedUrl.length in 1..URL_MAX_LENGTH) {
                 "계획 URL은 비어 있을 수 없으며 ${URL_MAX_LENGTH}자를 초과할 수 없습니다."

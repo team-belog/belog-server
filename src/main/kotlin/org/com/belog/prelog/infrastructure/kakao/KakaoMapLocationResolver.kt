@@ -9,6 +9,7 @@ import org.com.belog.prelog.service.result.PlanLocationResolution
 import org.springframework.beans.factory.annotation.Qualifier
 import org.springframework.stereotype.Component
 import org.springframework.web.util.HtmlUtils
+import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.math.BigDecimal
 import java.net.URI
@@ -16,7 +17,14 @@ import java.net.URLDecoder
 import java.net.http.HttpClient
 import java.net.http.HttpRequest
 import java.net.http.HttpResponse
+import java.nio.ByteBuffer
 import java.nio.charset.StandardCharsets
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.CompletionStage
+import java.util.concurrent.ExecutionException
+import java.util.concurrent.Flow
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.TimeoutException
 
 @Component
 class KakaoMapLocationResolver(
@@ -97,17 +105,12 @@ class KakaoMapLocationResolver(
                 .build()
 
         return try {
-            val response = httpClient.send(request, HttpResponse.BodyHandlers.discarding())
+            val response = sendWithBodyTimeout(request, HttpResponse.BodyHandlers.discarding()) ?: return null
             if (response.statusCode() !in REDIRECT_STATUS_CODES) {
                 return null
             }
             val location = response.headers().firstValue("Location").orElse(null) ?: return null
             runCatching { uri.resolve(location) }.getOrNull()
-        } catch (exception: InterruptedException) {
-            Thread.currentThread().interrupt()
-            null
-        } catch (exception: IOException) {
-            null
         } catch (exception: IllegalArgumentException) {
             null
         }
@@ -120,30 +123,38 @@ class KakaoMapLocationResolver(
                 .timeout(properties.readTimeout)
                 .GET()
                 .build()
-        return try {
-            val response = httpClient.send(request, HttpResponse.BodyHandlers.ofInputStream())
-            response.body().use { body ->
-                if (response.statusCode() != 200 ||
-                    response
+        val response =
+            sendWithBodyTimeout(request) { responseInfo ->
+                val contentType =
+                    responseInfo
                         .headers()
                         .firstValue("Content-Type")
                         .orElse("")
                         .substringBefore(";")
-                        .trim() != "text/html"
-                ) {
-                    return null
-                }
-
-                val bytes = body.readNBytes(MAX_HTML_BYTES + 1)
-                if (bytes.size > MAX_HTML_BYTES) {
-                    return null
-                }
-                String(bytes, StandardCharsets.UTF_8)
+                        .trim()
+                HtmlBodySubscriber(acceptBody = responseInfo.statusCode() == 200 && contentType == "text/html")
             }
+        return response?.body()?.let { bytes -> String(bytes, StandardCharsets.UTF_8) }
+    }
+
+    private fun <T> sendWithBodyTimeout(
+        request: HttpRequest,
+        bodyHandler: HttpResponse.BodyHandler<T>,
+    ): HttpResponse<T>? {
+        val response = httpClient.sendAsync(request, bodyHandler)
+        return try {
+            response.get(properties.readTimeout.toNanos(), TimeUnit.NANOSECONDS)
+        } catch (exception: TimeoutException) {
+            response.cancel(true)
+            null
         } catch (exception: InterruptedException) {
+            response.cancel(true)
             Thread.currentThread().interrupt()
             null
-        } catch (exception: IOException) {
+        } catch (exception: ExecutionException) {
+            if (exception.cause !is IOException) {
+                throw exception
+            }
             null
         }
     }
@@ -194,6 +205,49 @@ class KakaoMapLocationResolver(
 
         val match = COORDINATES_REGEX.matchEntire(parameters["m"] ?: return null) ?: return null
         return runCatching { BigDecimal(match.groupValues[2]) to BigDecimal(match.groupValues[1]) }.getOrNull()
+    }
+
+    private class HtmlBodySubscriber(
+        private val acceptBody: Boolean,
+    ) : HttpResponse.BodySubscriber<ByteArray?> {
+        private val result = CompletableFuture<ByteArray?>()
+        private val buffer = ByteArrayOutputStream()
+        private lateinit var subscription: Flow.Subscription
+
+        override fun getBody(): CompletionStage<ByteArray?> = result
+
+        override fun onSubscribe(subscription: Flow.Subscription) {
+            this.subscription = subscription
+            if (acceptBody) {
+                subscription.request(1)
+            } else {
+                subscription.cancel()
+                result.complete(null)
+            }
+        }
+
+        override fun onNext(items: List<ByteBuffer>) {
+            if (items.sumOf { it.remaining().toLong() } > MAX_HTML_BYTES - buffer.size()) {
+                subscription.cancel()
+                result.complete(null)
+                return
+            }
+
+            for (item in items) {
+                val bytes = ByteArray(item.remaining())
+                item.get(bytes)
+                buffer.writeBytes(bytes)
+            }
+            subscription.request(1)
+        }
+
+        override fun onError(throwable: Throwable) {
+            result.completeExceptionally(throwable)
+        }
+
+        override fun onComplete() {
+            result.complete(buffer.toByteArray())
+        }
     }
 
     companion object {
