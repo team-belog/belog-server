@@ -27,32 +27,17 @@ class PlanLocationService(
             category = category,
             title = title,
             url = url,
-            locationResolution = resolveLocation(url.trim()),
+            locationResolution = resolveLocation(url),
         )
     }
 
-    fun updateLocationPlan(
-        planId: Long,
-        userId: Long,
-        category: PlanCategory,
-        title: String,
-        url: String,
-    ): Plan {
+    internal fun resolveLocation(url: String): PlanLocationResolution {
         val normalizedUrl = url.trim()
-        val updatedPlan = planService.tryUpdateLocationPlan(planId, userId, category, title, normalizedUrl, null)
-        if (updatedPlan != null) {
-            return updatedPlan
-        }
-
-        val resolution = resolveLocation(normalizedUrl)
-        return checkNotNull(planService.tryUpdateLocationPlan(planId, userId, category, title, normalizedUrl, resolution))
-    }
-
-    private fun resolveLocation(url: String): PlanLocationResolution =
-        planMapUrlDetector
-            .detect(url)
-            ?.let { provider -> resolveLocation(url, provider) }
+        return planMapUrlDetector
+            .detect(normalizedUrl)
+            ?.let { provider -> resolveLocation(normalizedUrl, provider) }
             ?: PlanLocationResolution.NotApplicable
+    }
 
     private fun resolveLocation(
         url: String,

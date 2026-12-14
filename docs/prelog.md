@@ -4,9 +4,10 @@ Pre-log는 [모임](meeting.md)의 장소와 메모를 계획으로 기록하고
 
 ## 핵심 동작
 
-- 계획은 장소(`LOCATION`)와 메모(`MEMO`)로 나뉩니다. [PlanService](../src/main/kotlin/org/com/belog/prelog/service/PlanService.kt)는 계획 생성 시 모임 참여자 여부와 종료 여부를 확인합니다. 상세 조회와 수정은 메모에 제공되며, 수정은 작성자에게 허용됩니다.
+- 계획은 장소(`LOCATION`)와 메모(`MEMO`)로 나뉩니다. [PlanService](../src/main/kotlin/org/com/belog/prelog/service/PlanService.kt)는 계획 생성 시 모임 참여자 여부와 종료 여부를 확인합니다. 두 유형의 상세 조회는 활성 그룹 멤버에게 제공되며, 작성자에게만 `canEdit`가 `true`입니다.
+- 작성자는 만남 종료 후에도 카테고리와 제목을 수정할 수 있습니다. 장소 계획은 링크(`url`), 메모 계획은 본문(`content`)을 함께 수정할 수 있습니다. 서버는 저장된 계획 유형을 기준으로 수정 필드를 검증합니다. 유형별 요청·응답 예시는 [PreLogSwagger](../src/main/kotlin/org/com/belog/prelog/controller/swagger/PreLogSwagger.kt)를 참고합니다.
 - 목록과 고정, 좋아요는 활성 그룹 멤버의 권한을 확인합니다. 삭제는 계획 작성자 또는 모임의 최초 생성자에게 허용되며, 계획을 삭제할 때 관련 좋아요도 삭제합니다. [PlanLikeService](../src/main/kotlin/org/com/belog/prelog/service/PlanLikeService.kt)는 멤버별 좋아요를 중복 저장하지 않습니다.
-- [PlanLocationService](../src/main/kotlin/org/com/belog/prelog/service/PlanLocationService.kt)는 외부 지도 조회 전에 계획을 생성할 수 있는지 확인합니다. 일반 URL은 위치 추출 없이 저장하고, 지원하는 지도에서 위치를 가져오지 못하면 실패 상태와 함께 장소 계획을 저장합니다.
+- [PlanLocationService](../src/main/kotlin/org/com/belog/prelog/service/PlanLocationService.kt)는 생성·수정 권한과 수정 입력을 확인한 뒤 외부 지도에서 위치를 추출합니다. 수정할 때 정규화한 링크가 같으면 위치를 유지합니다. 링크가 바뀌면 새 링크를 기준으로 위치를 갱신하며, 일반 URL이거나 위치 추출에 실패하면 이전 좌표를 제거합니다. 좌표가 없는 계획은 일반 목록에서 조회할 수 있습니다.
 - 목록에서 카테고리와 고정 여부를 필터링할 수 있습니다. 고정 계획을 우선 표시하며, 페이지의 다음 위치는 고정 여부와 계획 ID로 구분합니다. 정렬을 바꿀 때는 [PlanRepository](../src/main/kotlin/org/com/belog/prelog/repository/PlanRepository.kt)의 커서 조건도 확인합니다.
 
 ## 검증 경로
