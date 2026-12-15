@@ -5,6 +5,7 @@ import org.com.belog.global.time.currentBusinessDate
 import org.com.belog.meeting.code.MeetingErrorCode
 import org.com.belog.meeting.domain.Meeting
 import org.com.belog.meeting.domain.MeetingAvailableDate
+import org.com.belog.meeting.domain.MeetingCandidateDateRange
 import org.com.belog.meeting.domain.MeetingDateRange
 import org.com.belog.meeting.domain.MeetingParticipant
 import org.com.belog.meeting.domain.MeetingScheduleResponse
@@ -84,11 +85,14 @@ class MeetingDatePollService(
         val responses = meetingScheduleResponseRepository.findAllWithParticipantByMeetingId(meetingId)
         val availableDates = meetingAvailableDateRepository.findAllWithResponseParticipantAndCandidateByMeetingId(meetingId)
 
-        val creatorParticipant =
-            participants.first { participant -> meeting.isCreatedBy(participant.groupMember) }
-        val creatorParticipantId = requireNotNull(creatorParticipant.id)
+        val implicitCreatorParticipantIds =
+            if (meeting.hasImplicitCreatorDatePollResponse()) {
+                participants.filter { meeting.isCreatedBy(it.groupMember) }.map { requireNotNull(it.id) }
+            } else {
+                emptyList()
+            }
         val respondedParticipantIds =
-            responses.mapTo(mutableSetOf()) { response -> requireNotNull(response.participant.id) }
+            responses.mapTo(implicitCreatorParticipantIds.toMutableSet()) { response -> requireNotNull(response.participant.id) }
         val selectedParticipantIdsByCandidateId =
             availableDates.groupBy(
                 keySelector = { availableDate -> requireNotNull(availableDate.candidateDateRange.id) },
@@ -104,8 +108,8 @@ class MeetingDatePollService(
             candidates
                 .map { candidate ->
                     val selectedParticipantIds = selectedParticipantIdsByCandidateId[requireNotNull(candidate.id)].orEmpty().toSet()
-                    val availableParticipantIds = selectedParticipantIds + creatorParticipantId
-                    val unavailableParticipantIds = respondedParticipantIds - selectedParticipantIds
+                    val availableParticipantIds = selectedParticipantIds + implicitCreatorParticipantIds
+                    val unavailableParticipantIds = respondedParticipantIds - availableParticipantIds
 
                     CandidateDatePollResult(
                         candidateDateRangeId = requireNotNull(candidate.id),
@@ -132,8 +136,44 @@ class MeetingDatePollService(
         return MeetingDatePollResults(
             meetingId = requireNotNull(meeting.id),
             totalParticipantCount = participants.size,
-            respondedParticipantCount = respondedParticipantIds.size + 1,
+            respondedParticipantCount = respondedParticipantIds.size,
             candidateDateResults = candidateResults,
+        )
+    }
+
+    @Transactional
+    fun editDatePollCandidates(
+        meetingId: Long,
+        userId: Long,
+        candidateDateRanges: List<MeetingDateRange>,
+    ) {
+        val meeting = findMeetingForUpdate(meetingId)
+        if (meeting.createdBy.user.id != userId) {
+            throw BusinessException(MeetingErrorCode.NOT_DATE_POLL_CREATOR)
+        }
+        validateDatePollMeeting(meeting)
+        if (meeting.status != MeetingStatus.SCHEDULING) {
+            throw BusinessException(MeetingErrorCode.DATE_POLL_CANDIDATES_NOT_EDITABLE)
+        }
+
+        val currentDate = clock.currentBusinessDate()
+        validateCandidateDateRanges(candidateDateRanges, currentDate, MeetingErrorCode.PAST_MEETING_DATE_SELECTION)
+
+        val existingByDate =
+            meetingCandidateDateRangeRepository
+                .findAllByMeetingIdOrderByDate(meetingId)
+                .associateBy { candidate -> MeetingDateRange(candidate.startDate, candidate.endDate) }
+        val requestedDates = candidateDateRanges.toSet()
+        val removedCandidates = (existingByDate - requestedDates).values
+        if (removedCandidates.isNotEmpty()) {
+            val removedIds = removedCandidates.map { candidate -> requireNotNull(candidate.id) }
+            meetingAvailableDateRepository.deleteAllByCandidateDateRangeIdIn(removedIds)
+            meetingCandidateDateRangeRepository.deleteAllByIdInBatch(removedIds)
+        }
+
+        val addedDates = requestedDates - existingByDate.keys
+        meetingCandidateDateRangeRepository.saveAll(
+            addedDates.map { dateRange -> MeetingCandidateDateRange.create(meeting, dateRange, currentDate) },
         )
     }
 
@@ -143,20 +183,13 @@ class MeetingDatePollService(
         userId: Long,
         candidateDateRangeIds: List<Long>,
     ) {
+        val meeting = findMeetingForUpdate(meetingId)
         val participant = findParticipantForUpdate(meetingId, userId)
-        val meeting = participant.meeting
         validateDatePollMeeting(meeting)
-        if (meeting.isCreatedBy(participant.groupMember)) {
-            throw BusinessException(MeetingErrorCode.CREATOR_CANNOT_RESPOND_DATE_POLL)
-        }
         if (meeting.status != MeetingStatus.SCHEDULING) {
             throw BusinessException(MeetingErrorCode.DATE_POLL_NOT_SCHEDULING)
         }
 
-        val participantId = requireNotNull(participant.id)
-        if (meetingScheduleResponseRepository.findByMeetingIdAndParticipantIdForUpdate(meetingId, participantId) != null) {
-            throw BusinessException(MeetingErrorCode.DATE_POLL_ALREADY_RESPONDED)
-        }
         if (candidateDateRangeIds.distinct().size != candidateDateRangeIds.size) {
             throw BusinessException(MeetingErrorCode.DUPLICATE_AVAILABLE_DATE)
         }
@@ -174,18 +207,29 @@ class MeetingDatePollService(
             throw BusinessException(MeetingErrorCode.INVALID_AVAILABLE_DATE)
         }
 
+        val participantId = requireNotNull(participant.id)
+        val existingResponse = meetingScheduleResponseRepository.findByMeetingIdAndParticipantIdForUpdate(meetingId, participantId)
+        val respondedAt = Instant.now(clock)
         val response =
-            meetingScheduleResponseRepository.save(
-                MeetingScheduleResponse.create(
-                    meeting = meeting,
-                    participant = participant,
-                    respondedAt = Instant.now(clock),
-                ),
-            )
+            if (existingResponse == null) {
+                meetingScheduleResponseRepository.save(
+                    MeetingScheduleResponse.create(
+                        meeting = meeting,
+                        participant = participant,
+                        respondedAt = respondedAt,
+                    ),
+                )
+            } else {
+                meetingAvailableDateRepository.deleteAllByResponseParticipantIdIn(listOf(participantId))
+                existingResponse.resubmit(respondedAt)
+                existingResponse
+            }
         meetingAvailableDateRepository.saveAll(
             selectedCandidates.map { candidate -> MeetingAvailableDate.create(response, candidate) },
         )
-        notifyOwnerOfResponse(meeting, participant, userId)
+        if (existingResponse == null) {
+            notifyOwnerOfResponse(meeting, participant, userId)
+        }
     }
 
     @Transactional
@@ -193,9 +237,7 @@ class MeetingDatePollService(
         meetingId: Long,
         userId: Long,
     ) {
-        val meeting =
-            meetingRepository.findByIdForUpdate(meetingId)
-                ?: throw BusinessException(MeetingErrorCode.MEETING_NOT_FOUND)
+        val meeting = findMeetingForUpdate(meetingId)
         if (meeting.owner.user.id != userId) {
             throw BusinessException(MeetingErrorCode.NOT_MEETING_OWNER)
         }
@@ -234,9 +276,7 @@ class MeetingDatePollService(
         userId: Long,
         candidateDateRangeId: Long,
     ): Boolean {
-        val meeting =
-            meetingRepository.findByIdForUpdate(meetingId)
-                ?: throw BusinessException(MeetingErrorCode.MEETING_NOT_FOUND)
+        val meeting = findMeetingForUpdate(meetingId)
         if (meeting.owner.user.id != userId) {
             throw BusinessException(MeetingErrorCode.NOT_MEETING_OWNER)
         }
@@ -335,6 +375,10 @@ class MeetingDatePollService(
     ): MeetingParticipant =
         meetingParticipantRepository.findByMeetingIdAndGroupMemberUserId(meetingId, userId)
             ?: throwParticipantLookupException(meetingId)
+
+    private fun findMeetingForUpdate(meetingId: Long): Meeting =
+        meetingRepository.findByIdForUpdate(meetingId)
+            ?: throw BusinessException(MeetingErrorCode.MEETING_NOT_FOUND)
 
     private fun findParticipantForUpdate(
         meetingId: Long,

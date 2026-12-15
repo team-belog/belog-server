@@ -264,7 +264,7 @@ interface GroupSwagger {
     @Operation(
         summary = "그룹 조회",
         description =
-            "그룹 정보와 일정 조율 중인 만남, 종료되지 않은 확정 만남을 조회합니다. " +
+            "그룹 정보와 전체 멤버 목록, 일정 조율 중인 만남, 종료되지 않은 확정 만남을 조회합니다. " +
                 "해당 그룹에 참여한 사용자만 조회할 수 있습니다.",
     )
     @ApiResponses(
@@ -792,7 +792,7 @@ private const val GROUP_DELETE_OWNER_REQUIRED_EXAMPLE =
     """{"code":"GROUP-E015","message":"그룹 OWNER만 그룹을 삭제할 수 있습니다.","data":{"fieldErrors":[],"timestamp":"2026-09-20T00:00:00Z"}}"""
 
 private const val GET_GROUP_SUCCESS_EXAMPLE =
-    """{"code":"GROUP-S005","message":"그룹을 조회했습니다.","data":{"groupId":1,"name":"피놀리와 기니휘기","coverImageUrl":"https://belog-storage.s3.ap-northeast-2.amazonaws.com/group-covers/15/image.webp?...","inviteCode":"QCRJNN","memberCount":15,"canEditCoverImage":true,"canDeleteGroup":true,"schedulingMeetings":[{"meetingId":10,"name":"1박 2일 광주 여행","participants":[{"nickname":"이정원","isMeetingOwner":true},{"nickname":"정다빈","isMeetingOwner":false},{"nickname":"김성연","isMeetingOwner":false}],"participantCount":3,"isMeetingOwner":true,"hasResponded":true}],"activeMeetings":[{"meetingId":11,"name":"여름 부산 여행","participants":[{"nickname":"정다빈","isMeetingOwner":true},{"nickname":"이정원","isMeetingOwner":false}],"participantCount":2,"isMeetingOwner":false}]}}"""
+    """{"code":"GROUP-S005","message":"그룹을 조회했습니다.","data":{"groupId":1,"name":"피놀리와 기니휘기","coverImageUrl":"https://belog-storage.s3.ap-northeast-2.amazonaws.com/group-covers/15/image.webp?...","inviteCode":"QCRJNN","memberCount":3,"members":[{"groupMemberId":21,"nickname":"이정원","profileImageUrl":"https://belog-storage.s3.ap-northeast-2.amazonaws.com/users/15/profile/image.webp?...","role":"OWNER","isMe":true},{"groupMemberId":22,"nickname":"정다빈","profileImageUrl":null,"role":"MEMBER","isMe":false},{"groupMemberId":23,"nickname":"김성연","profileImageUrl":"https://lh3.googleusercontent.com/profile","role":"MEMBER","isMe":false}],"canEditCoverImage":true,"canDeleteGroup":true,"schedulingMeetings":[{"meetingId":10,"name":"1박 2일 광주 여행","participants":[{"nickname":"이정원","isMeetingOwner":true},{"nickname":"정다빈","isMeetingOwner":false},{"nickname":"김성연","isMeetingOwner":false}],"participantCount":3,"isMeetingOwner":true,"hasResponded":true}],"activeMeetings":[{"meetingId":11,"name":"여름 부산 여행","participants":[{"nickname":"정다빈","isMeetingOwner":true},{"nickname":"이정원","isMeetingOwner":false}],"participantCount":2,"isMeetingOwner":false}]}}"""
 
 private const val GET_PAST_MEETINGS_SUCCESS_EXAMPLE =
     """{"code":"MEETING-S007","message":"지난 만남 목록을 조회했습니다.","data":{"items":[{"meetingId":7,"name":"2025 연말 파티","startDate":"2025-12-30","endDate":"2025-12-30"}],"nextCursor":7,"hasNext":true}}"""

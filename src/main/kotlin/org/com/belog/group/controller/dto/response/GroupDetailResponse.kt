@@ -18,6 +18,8 @@ data class GroupDetailResponse(
     val inviteCode: String,
     @field:Schema(description = "현재 그룹 멤버 수", example = "15")
     val memberCount: Int,
+    @field:Schema(description = "현재 그룹 멤버 목록. 요청자 우선, 나머지는 OWNER 우선 및 그룹 멤버 ID 오름차순")
+    val members: List<GroupMemberResponse>,
     @field:Schema(description = "로그인 사용자의 커버 이미지 변경 권한", example = "true")
     val canEditCoverImage: Boolean,
     @field:Schema(description = "로그인 사용자의 그룹 삭제 권한", example = "true")
@@ -35,6 +37,7 @@ data class GroupDetailResponse(
                 coverImageUrl = result.coverImageUrl,
                 inviteCode = result.inviteCode,
                 memberCount = result.memberCount,
+                members = result.members.map(GroupMemberResponse::from),
                 canEditCoverImage = result.canEditCoverImage,
                 canDeleteGroup = result.canDeleteGroup,
                 schedulingMeetings = result.schedulingMeetings.map(SchedulingMeetingResponse::from),
@@ -51,7 +54,7 @@ data class SchedulingMeetingResponse(
     val name: String,
     @field:Schema(description = "로그인 사용자의 만남장 여부", example = "true")
     val isMeetingOwner: Boolean,
-    @field:Schema(description = "로그인 사용자의 후보 일정 응답 여부. 만남 생성자는 응답 완료로 취급", example = "true")
+    @field:Schema(description = "로그인 사용자의 후보 일정 응답 제출 여부. 빈 목록 제출도 응답에 포함", example = "true")
     val hasResponded: Boolean,
     @field:Schema(description = "참여자 목록. 현재 만남장 우선, 나머지는 참여자 ID 오름차순")
     val participants: List<GroupMeetingParticipantResponse>,

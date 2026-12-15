@@ -1,145 +1,82 @@
 name: CD (production)
 
 on:
-  pull_request:
+  push:
     branches:
       - main
-    types:
-      - closed
 
 concurrency:
-  group: >-
-    ${{ github.event.pull_request.merged && github.event.pull_request.head.repo.full_name == github.repository
-    && github.event.pull_request.head.ref == 'develop' && 'production-deployment'
-    || format('production-closed-pr-{0}', github.event.pull_request.number) }}
+  group: production-deployment
   cancel-in-progress: false
 
 jobs:
-  resolve-promotion:
-    name: Resolve verified image from merged PR
-    if: github.event.pull_request.merged && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'develop'
+  resolve-source:
+    name: Resolve merged development revision
     runs-on: ubuntu-latest
     permissions:
-      actions: read
       contents: read
     outputs:
-      image-ref: ${{ steps.promotion.outputs.image-ref }}
-      dev-run-url: ${{ steps.promotion.outputs.dev-run-url }}
-    env:
-      PR_NUMBER: ${{ github.event.pull_request.number }}
-      SOURCE_SHA: ${{ github.event.pull_request.head.sha }}
-      MERGED_AT: ${{ github.event.pull_request.merged_at }}
+      source-sha: ${{ steps.source.outputs.source-sha }}
 
     steps:
       - name: Check out merged revision
         uses: actions/checkout@v6
         with:
-          ref: ${{ github.event.pull_request.merge_commit_sha }}
+          ref: ${{ github.sha }}
           fetch-depth: 0
           persist-credentials: false
 
-      - name: Compare Docker build inputs with the verified revision
-        env:
-          MERGE_SHA: ${{ github.event.pull_request.merge_commit_sha }}
+      - name: Resolve development revision from the merge commit
+        id: source
         run: |
-          if ! git diff --quiet "$SOURCE_SHA" "$MERGE_SHA" -- Dockerfile .dockerignore gradlew gradle settings.gradle build.gradle src; then
+          # The second parent of a pull request merge commit is the head of the merged branch.
+          if ! source_sha=$(git rev-parse --verify --quiet "$GITHUB_SHA^2"); then
+            echo "::error::$GITHUB_SHA is not a merge commit. Merge a develop pull request with a merge commit."
+            exit 1
+          fi
+
+          if ! git diff --quiet "$source_sha" "$GITHUB_SHA" -- Dockerfile .dockerignore gradlew gradle settings.gradle build.gradle src; then
             echo "::error::The merged revision differs from the verified development revision in Docker build inputs."
             exit 1
           fi
 
-      - name: Read the verified promotion from the PR
-        id: promotion
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          artifact_prefix="production-promotion-$PR_NUMBER-$SOURCE_SHA-"
-          # GitHub can omit PR associations from workflow runs after the PR is merged.
-          runs=$(gh api --method GET "repos/$GITHUB_REPOSITORY/actions/workflows/ci-prod.yml/runs" --paginate \
-            -f branch=develop -f event=pull_request -f head_sha="$SOURCE_SHA" -F per_page=100 \
-            | jq -rs --arg merged_at "$MERGED_AT" --arg repository "$GITHUB_REPOSITORY" --arg sha "$SOURCE_SHA" '
-                [.[].workflow_runs[] | select(.created_at <= $merged_at and .head_repository.full_name == $repository
-                  and .head_sha == $sha)]
-                | sort_by([.created_at, .id]) | reverse | .[].id
-              ')
+          printf 'source-sha=%s\n' "$source_sha" >> "$GITHUB_OUTPUT"
 
-          promotion_found=false
-          while IFS= read -r pr_run_id && [[ -n "$pr_run_id" ]]; do
-            artifacts=$(gh api --method GET "repos/$GITHUB_REPOSITORY/actions/runs/$pr_run_id/artifacts" --paginate \
-              -F per_page=100 \
-              | jq -rs --arg prefix "$artifact_prefix" --arg merged_at "$MERGED_AT" \
-                  --argjson repository_id "$GITHUB_REPOSITORY_ID" --arg sha "$SOURCE_SHA" --argjson run_id "$pr_run_id" '
-                  [.[].artifacts[] | select(.expired == false and .created_at <= $merged_at
-                    and .workflow_run.id == $run_id and .workflow_run.head_repository_id == $repository_id
-                    and .workflow_run.head_sha == $sha and .workflow_run.head_branch == "develop")
-                    | select(.name | startswith($prefix))
-                    | (.name | ltrimstr($prefix) | select(test("^[1-9][0-9]*$"))) as $attempt
-                    | {id, created_at, attempt: $attempt}]
-                  | sort_by([.created_at, .id]) | reverse | .[] | [.id, .attempt] | @tsv
-                ')
-            while IFS=$'\t' read -r artifact_id pr_run_attempt && [[ -n "$artifact_id" ]]; do
-              attempt=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$pr_run_id/attempts/$pr_run_attempt")
-              if jq -e --arg repository "$GITHUB_REPOSITORY" --arg sha "$SOURCE_SHA" \
-                --argjson run_id "$pr_run_id" --argjson run_attempt "$pr_run_attempt" '
-                  .id == $run_id and .run_attempt == $run_attempt and .event == "pull_request" and .head_branch == "develop"
-                    and .conclusion == "success" and .head_repository.full_name == $repository and .head_sha == $sha
-                    and ((.path | split("@")[0]) == ".github/workflows/ci-prod.yml")
-                ' <<< "$attempt" >/dev/null; then
-                promotion_found=true
-                break 2
-              fi
-            done <<< "$artifacts"
-          done <<< "$runs"
-
-          if [[ "$promotion_found" != true ]]; then
-            echo "::error::PR #$PR_NUMBER has no verified promotion record for $SOURCE_SHA created before merging."
-            exit 1
-          fi
-
-          record_dir=$(mktemp -d "$RUNNER_TEMP/production-promotion.XXXXXX")
-          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$artifact_id/zip" > "$record_dir/promotion.zip"
-          unzip -p "$record_dir/promotion.zip" production-promotion.json > "$record_dir/production-promotion.json"
-          run_url_prefix="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/"
-          if ! record=$(jq -er --arg pr "$PR_NUMBER" --arg sha "$SOURCE_SHA" \
-            --arg attempt "$pr_run_attempt" --arg run_url_prefix "$run_url_prefix" '
-              select(.pr_number == $pr and .source_sha == $sha and .pr_run_attempt == $attempt)
-              | select(.image_ref | strings | test("^[0-9]{12}[.]dkr[.]ecr[.][a-z0-9-]+[.]amazonaws[.]com/[a-z0-9._/-]+@sha256:[a-f0-9]{64}$"))
-              | select(.dev_run_url | strings | startswith($run_url_prefix) and (ltrimstr($run_url_prefix) | test("^[0-9]+$")))
-              | [.image_ref, .dev_run_url] | @tsv
-            ' "$record_dir/production-promotion.json"); then
-            echo "::error::The promotion record does not match PR #$PR_NUMBER, commit $SOURCE_SHA, or the successful check attempt."
-            exit 1
-          fi
-
-          read -r image_ref dev_run_url <<< "$record"
-          printf 'image-ref=%s\ndev-run-url=%s\n' "$image_ref" "$dev_run_url" >> "$GITHUB_OUTPUT"
+  verify-development-image:
+    name: Verify development image
+    needs: resolve-source
+    permissions:
+      actions: read
+    uses: ./.github/workflows/verify-development-image.yml
+    with:
+      source-sha: ${{ needs.resolve-source.outputs.source-sha }}
 
   deploy:
     name: Deploy to production
-    needs: resolve-promotion
-    if: always() && needs.resolve-promotion.result != 'skipped'
+    needs: verify-development-image
+    if: always()
     permissions:
       contents: read
     uses: ./.github/workflows/deploy.yml
     with:
       environment: production
       spring-profile: prod
-      image-ref: ${{ needs.resolve-promotion.outputs.image-ref }}
-      deployment-ref: ${{ github.event.pull_request.merge_commit_sha }}
-      validation-result: ${{ needs.resolve-promotion.result }}
+      image-ref: ${{ needs.verify-development-image.outputs.image-ref }}
+      validation-result: ${{ needs.verify-development-image.result }}
     secrets: inherit
 
   record-deployment:
     name: Record production deployment
     needs:
-      - resolve-promotion
+      - resolve-source
+      - verify-development-image
       - deploy
     runs-on: ubuntu-latest
     permissions: {}
     env:
-      SOURCE_SHA: ${{ github.event.pull_request.head.sha }}
-      IMAGE_REF: ${{ needs.resolve-promotion.outputs.image-ref }}
-      DEV_RUN_URL: ${{ needs.resolve-promotion.outputs.dev-run-url }}
+      SOURCE_SHA: ${{ needs.resolve-source.outputs.source-sha }}
+      IMAGE_REF: ${{ needs.verify-development-image.outputs.image-ref }}
+      DEV_RUN_URL: ${{ needs.verify-development-image.outputs.dev-run-url }}
 
     steps:
       - name: Summarize deployed image

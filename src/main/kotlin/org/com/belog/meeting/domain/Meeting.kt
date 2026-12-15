@@ -139,6 +139,9 @@ class Meeting protected constructor(
     var confirmedAt: Instant? = confirmedAt
         protected set
 
+    @Column(name = "date_poll_confirmed_with_explicit_responses", nullable = false)
+    private var datePollConfirmedWithExplicitResponses: Boolean = false
+
     @Column(name = "last_date_poll_reminded_at")
     var lastDatePollRemindedAt: Instant? = null
         protected set
@@ -160,6 +163,9 @@ class Meeting protected constructor(
         val groupMemberId = groupMember.id
         return creatorId != null && groupMemberId != null && creatorId == groupMemberId
     }
+
+    fun hasImplicitCreatorDatePollResponse(): Boolean =
+        scheduleType == MeetingScheduleType.POLL && status == MeetingStatus.CONFIRMED && !datePollConfirmedWithExplicitResponses
 
     fun isOwnedBy(groupMember: GroupMember): Boolean {
         if (owner === groupMember) {
@@ -267,6 +273,7 @@ class Meeting protected constructor(
         startDate = candidateDateRange.startDate
         endDate = candidateDateRange.endDate
         this.confirmedAt = confirmedAt
+        datePollConfirmedWithExplicitResponses = true
         return true
     }
 

@@ -22,6 +22,7 @@ import org.com.belog.prelog.domain.PlanType
 import org.com.belog.prelog.service.PlanLikeService
 import org.com.belog.prelog.service.PlanLocationService
 import org.com.belog.prelog.service.PlanService
+import org.com.belog.prelog.service.PlanUpdateService
 import org.com.belog.prelog.service.PreLogService
 import org.springframework.http.ResponseEntity
 import org.springframework.web.bind.annotation.DeleteMapping
@@ -38,6 +39,7 @@ class PreLogController(
     private val preLogService: PreLogService,
     private val planService: PlanService,
     private val planLocationService: PlanLocationService,
+    private val planUpdateService: PlanUpdateService,
     private val planLikeService: PlanLikeService,
 ) : PreLogSwagger {
     @GetMapping("/api/v1/meetings/{meetingId}/pre-log")
@@ -174,11 +176,12 @@ class PreLogController(
         @Valid @RequestBody request: UpdatePlanRequest,
     ): ResponseEntity<CommonResponse<UpdatePlanResponse>> {
         val plan =
-            planService.updateMemoPlan(
+            planUpdateService.updatePlan(
                 planId = planId,
                 userId = userId,
                 category = request.category,
                 title = request.title,
+                url = request.url,
                 content = request.content,
             )
 

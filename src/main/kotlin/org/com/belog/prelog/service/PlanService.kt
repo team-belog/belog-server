@@ -24,6 +24,7 @@ import org.com.belog.prelog.service.result.PlanDetailResult
 import org.com.belog.prelog.service.result.PlanListItemResult
 import org.com.belog.prelog.service.result.PlanListResult
 import org.com.belog.prelog.service.result.PlanLocationResolution
+import org.com.belog.prelog.service.result.applyLocationResolution
 import org.com.belog.user.service.UserService
 import org.springframework.data.domain.PageRequest
 import org.springframework.stereotype.Service
@@ -47,15 +48,13 @@ class PlanService(
     ): PlanDetailResult {
         val plan = findPlan(planId)
         val groupMember = groupMemberFinder.findActiveMember(plan.meeting.group, userId)
-        if (plan.type != PlanType.MEMO) {
-            throw BusinessException(PreLogErrorCode.PLAN_DETAIL_NOT_SUPPORTED)
-        }
-
         return PlanDetailResult(
             planId = checkNotNull(plan.id) { "조회된 계획의 ID가 없습니다." },
+            type = plan.type,
             category = plan.category,
             title = plan.title,
-            content = checkNotNull(plan.content) { "메모 계획의 본문이 없습니다." },
+            url = plan.url,
+            content = plan.content,
             canEdit = plan.isCreatedBy(groupMember),
         )
     }
@@ -226,32 +225,6 @@ class PlanService(
     }
 
     @Transactional
-    fun updateMemoPlan(
-        planId: Long,
-        userId: Long,
-        category: PlanCategory,
-        title: String,
-        content: String,
-    ): Plan {
-        val plan = findPlan(planId)
-        val groupMember = groupMemberFinder.findActiveMember(plan.meeting.group, userId)
-        if (!plan.isCreatedBy(groupMember)) {
-            throw BusinessException(PreLogErrorCode.PLAN_UPDATE_FORBIDDEN)
-        }
-        if (plan.type != PlanType.MEMO) {
-            throw BusinessException(PreLogErrorCode.PLAN_UPDATE_NOT_SUPPORTED)
-        }
-
-        try {
-            plan.updateMemo(category = category, title = title, content = content)
-        } catch (exception: IllegalArgumentException) {
-            throw BusinessException(PreLogErrorCode.INVALID_PLAN, exception)
-        }
-
-        return plan
-    }
-
-    @Transactional
     fun deletePlan(
         planId: Long,
         userId: Long,
@@ -292,12 +265,15 @@ class PlanService(
         planId: Long,
         userId: Long,
     ): Plan {
-        val plan = findPlan(planId)
-        val meeting = plan.meeting
-        groupMemberFinder.findActiveMember(meeting.group, userId)
+        val plan = findPlanForUpdate(planId)
+        groupMemberFinder.findActiveMember(plan.meeting.group, userId)
 
         return plan
     }
+
+    private fun findPlanForUpdate(planId: Long): Plan =
+        planRepository.findActiveByIdForUpdate(planId)
+            ?: throw BusinessException(PreLogErrorCode.PLAN_NOT_FOUND)
 
     private fun findPlan(planId: Long): Plan =
         planRepository.findByIdWithMeetingAndCreator(planId)
@@ -391,21 +367,6 @@ class PlanService(
             pinned = pinned,
             createdAt = checkNotNull(createdAt) { "조회된 계획의 생성 시각이 없습니다." },
         )
-    }
-
-    private fun Plan.applyLocationResolution(resolution: PlanLocationResolution) {
-        when (resolution) {
-            PlanLocationResolution.NotApplicable -> Unit
-            is PlanLocationResolution.Resolved -> resolveLocation(resolution.location)
-            PlanLocationResolution.Failed -> failLocationResolution()
-            is PlanLocationResolution.ProviderFailed ->
-                failLocationResolution(
-                    provider = resolution.provider,
-                    externalPlaceId = resolution.externalPlaceId,
-                    placeName = resolution.placeName,
-                    address = resolution.address,
-                )
-        }
     }
 
     companion object {

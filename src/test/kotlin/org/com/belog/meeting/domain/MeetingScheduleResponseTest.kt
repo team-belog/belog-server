@@ -14,22 +14,6 @@ import kotlin.test.assertFailsWith
 
 class MeetingScheduleResponseTest {
     @Test
-    fun `만남 생성자는 후보 일정에 응답할 수 없다`() {
-        val group = createGroup("AB12CD")
-        val creator = GroupMember.createOwner(group, completedUser("creator-subject", "생성자"))
-        val meeting = createPollMeeting(group, creator)
-        val creatorParticipant = MeetingParticipant.create(meeting, creator)
-
-        assertFailsWith<IllegalArgumentException> {
-            MeetingScheduleResponse.create(
-                meeting = meeting,
-                participant = creatorParticipant,
-                respondedAt = Instant.parse("2026-09-22T00:00:00Z"),
-            )
-        }
-    }
-
-    @Test
     fun `다른 만남의 참여자는 후보 일정에 응답할 수 없다`() {
         val context = createPollContext()
         val otherMeeting = createPollMeeting(context.group, context.creator)

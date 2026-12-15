@@ -1,10 +1,12 @@
 package org.com.belog.prelog.repository
 
+import jakarta.persistence.LockModeType
 import org.com.belog.prelog.domain.LocationResolutionStatus
 import org.com.belog.prelog.domain.Plan
 import org.com.belog.prelog.domain.PlanCategory
 import org.springframework.data.domain.Pageable
 import org.springframework.data.jpa.repository.JpaRepository
+import org.springframework.data.jpa.repository.Lock
 import org.springframework.data.jpa.repository.Query
 import org.springframework.data.repository.query.Param
 
@@ -23,6 +25,12 @@ interface PlanRepository : JpaRepository<Plan, Long> {
         """,
     )
     fun findByIdWithMeetingAndCreator(
+        @Param("planId") planId: Long,
+    ): Plan?
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT plan FROM Plan plan WHERE plan.id = :planId AND plan.meeting.deletedAt IS NULL")
+    fun findActiveByIdForUpdate(
         @Param("planId") planId: Long,
     ): Plan?
 

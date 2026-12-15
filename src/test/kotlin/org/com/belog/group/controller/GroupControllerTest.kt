@@ -57,7 +57,7 @@ class GroupControllerTest {
     private lateinit var pastMeetingService: PastMeetingService
 
     @Test
-    fun `그룹 상세 조회의 두 만남 목록에 만남장 정보를 반환한다`() {
+    fun `그룹 상세 조회에서 멤버 목록과 두 만남 목록의 만남장 정보를 반환한다`() {
         `when`(groupService.getGroup(1L, 15L)).thenReturn(
             GroupDetailResult(
                 groupId = 1L,
@@ -65,6 +65,11 @@ class GroupControllerTest {
                 coverImageUrl = null,
                 inviteCode = "AB12CD",
                 memberCount = 2,
+                members =
+                    listOf(
+                        GroupMemberResult(21L, "요청자", null, GroupRole.OWNER, true),
+                        GroupMemberResult(22L, "다른 참여자", null, GroupRole.MEMBER, false),
+                    ),
                 canEditCoverImage = true,
                 canDeleteGroup = true,
                 schedulingMeetings =
@@ -102,6 +107,11 @@ class GroupControllerTest {
         mockMvc
             .perform(get("/api/v1/groups/1").principal(authenticatedUser()))
             .andExpect(status().isOk)
+            .andExpect(jsonPath("$.data.memberCount").value(2))
+            .andExpect(jsonPath("$.data.members.length()").value(2))
+            .andExpect(jsonPath("$.data.members[0].groupMemberId").value(21))
+            .andExpect(jsonPath("$.data.members[0].role").value("OWNER"))
+            .andExpect(jsonPath("$.data.members[0].isMe").value(true))
             .andExpect(jsonPath("$.data.schedulingMeetings[0].isMeetingOwner").value(true))
             .andExpect(jsonPath("$.data.schedulingMeetings[0].hasResponded").value(true))
             .andExpect(jsonPath("$.data.schedulingMeetings[0].participants[0].nickname").value("요청자"))

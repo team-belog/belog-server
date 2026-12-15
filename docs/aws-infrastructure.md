@@ -4,7 +4,7 @@ Terraform으로 서울 리전의 기존 BELOG AWS 리소스를 가져오고 이�
 
 ## 상태와 접근 준비
 
-- GitHub의 개발·운영 Environment는 같은 AWS 계정과 서울 리전의 `belog-server` ECR 저장소를 사용합니다. 두 환경이 공유하는 ECR은 `shared`의 Terraform 상태에 한 번만 등록합니다. 개발 환경에서만 [publish-image.yml](../.github/workflows/publish-image.yml)로 이미지를 게시하고, [cd-prod.yml](../.github/workflows/cd-prod.yml)은 `develop → main` PR 머지 후 개발에서 검증한 이미지를 사용합니다. [공통 배포 워크플로](../.github/workflows/deploy.yml)는 각 Environment의 `AWS_ROLE_ARN`에 있는 계정, `AWS_REGION`, `ECR_REPOSITORY`에 해당하는 ECR에 로그인합니다. `production` Environment는 `main` 브랜치를 허용합니다.
+- GitHub의 개발·운영 Environment는 같은 AWS 계정과 서울 리전의 `belog-server` ECR 저장소를 사용합니다. 두 환경이 공유하는 ECR은 `shared`의 Terraform 상태에 한 번만 등록합니다. 개발 환경에서만 [publish-image.yml](../.github/workflows/publish-image.yml)로 이미지를 게시하고, [cd-prod.yml](../.github/workflows/cd-prod.yml)은 `develop → main` PR 머지로 `main`에 push되면 개발에서 검증한 이미지를 사용합니다. [공통 배포 워크플로](../.github/workflows/deploy.yml)는 각 Environment의 `AWS_ROLE_ARN`에 있는 계정, `AWS_REGION`, `ECR_REPOSITORY`에 해당하는 ECR에 로그인합니다. `production` Environment는 `main` 브랜치를 허용합니다.
 - Terraform 1.10 이상과 2.0 미만을 사용합니다. Terraform을 실행할 계정에 이관 대상 AWS 리소스 조회와 상태 버킷의 객체 및 잠금 파일 접근 권한을 준비합니다. `aws sts get-caller-identity`로 현재 AWS 계정과 역할을 확인할 수 있습니다.
 - 버전 관리와 암호화가 설정된 Terraform 전용 S3 버킷을 준비합니다. [백엔드 설정 예시](../infra/aws/shared/backend.s3.tfbackend.example)의 버킷 이름과 리전을 실제 값으로 바꿀 수 있습니다. 구성에서 상태 경로와 S3 잠금을 지정합니다.
 

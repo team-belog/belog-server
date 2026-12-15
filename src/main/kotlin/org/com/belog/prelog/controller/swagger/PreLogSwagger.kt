@@ -91,33 +91,25 @@ interface PreLogSwagger {
     ): ResponseEntity<CommonResponse<PreLogMainResponse>>
 
     @Operation(
-        summary = "Pre-log 메모 계획 상세 조회",
+        summary = "Pre-log 계획 상세 조회",
         description =
-            "해당 만남이 속한 그룹의 활성 멤버가 메모의 카테고리, 제목과 본문 전체를 조회합니다. " +
-                "canEdit는 메모 작성자인 경우에만 true이며 만남 종료 여부에 영향을 받지 않습니다. " +
-                "위치 계획은 상세 조회를 지원하지 않습니다.",
+            "그룹의 활성 멤버가 계획 유형, 카테고리, 제목과 유형별 수정 필드를 조회합니다. " +
+                "장소 계획은 URL, 메모 계획은 본문을 반환합니다. " +
+                "canEdit는 계획 작성자인 경우에만 true이며 만남 종료 여부에 영향을 받지 않습니다.",
     )
     @ApiResponses(
         value = [
             ApiResponse(
                 responseCode = "200",
-                description = "메모 계획 상세 조회 성공",
+                description = "계획 상세 조회 성공",
                 useReturnTypeSchema = true,
                 content = [
                     Content(
                         mediaType = MediaType.APPLICATION_JSON_VALUE,
-                        examples = [ExampleObject(value = GET_PLAN_DETAIL_SUCCESS_EXAMPLE)],
-                    ),
-                ],
-            ),
-            ApiResponse(
-                responseCode = "400",
-                description = "위치 계획 상세 조회 요청",
-                content = [
-                    Content(
-                        mediaType = MediaType.APPLICATION_JSON_VALUE,
-                        schema = Schema(implementation = CommonResponse::class),
-                        examples = [ExampleObject(value = PLAN_DETAIL_NOT_SUPPORTED_EXAMPLE)],
+                        examples = [
+                            ExampleObject(name = "장소 계획", value = GET_LOCATION_PLAN_DETAIL_SUCCESS_EXAMPLE),
+                            ExampleObject(name = "메모 계획", value = GET_MEMO_PLAN_DETAIL_SUCCESS_EXAMPLE),
+                        ],
                     ),
                 ],
             ),
@@ -152,7 +144,7 @@ interface PreLogSwagger {
         @Parameter(hidden = true)
         @LoginUserId
         userId: Long,
-        @Parameter(description = "메모 계획 ID", example = "12", required = true)
+        @Parameter(description = "계획 ID", example = "12", required = true)
         @PathVariable
         planId: Long,
     ): ResponseEntity<CommonResponse<PlanDetailResponse>>
@@ -163,8 +155,8 @@ interface PreLogSwagger {
             "해당 만남이 속한 그룹의 멤버가 계획을 고정 계획 우선, 계획 ID 역순으로 조회합니다. " +
                 "카테고리와 고정 여부를 필터링할 수 있으며 고정 여부와 계획 ID 기반의 복합 커서 페이지네이션을 사용합니다. " +
                 "content는 LOCATION에서 추출한 주소(없으면 null), MEMO에서 본문 전체를 반환합니다. " +
-                "LOCATION 선택 시 url로 이동하고, MEMO 선택 시 메모 상세 조회 API로 상세 정보를 조회합니다. " +
-                "canDelete는 계획 작성자 또는 만남 생성자인 경우에만 true이며, 수정 권한은 메모 상세 조회에서 제공합니다.",
+                "LOCATION 선택 시 url로 이동할 수 있고, 계획 편집에 필요한 값은 상세 조회에서 제공합니다. " +
+                "canDelete는 계획 작성자 또는 만남 생성자인 경우에만 true입니다.",
     )
     @ApiResponses(
         value = [
@@ -405,10 +397,11 @@ interface PreLogSwagger {
     ): ResponseEntity<CommonResponse<CreatePlanResponse>>
 
     @Operation(
-        summary = "Pre-log 메모 계획 수정",
+        summary = "Pre-log 계획 수정",
         description =
-            "메모 작성자가 카테고리, 제목과 본문을 수정합니다. 종료된 만남의 메모도 수정할 수 있습니다. " +
-                "위치 계획은 수정할 수 없으며 계획 유형 변경은 지원하지 않습니다.",
+            "작성자가 카테고리와 제목을 수정합니다. 저장된 유형이 LOCATION이면 url, MEMO이면 content를 함께 보냅니다. " +
+                "두 유형 모두 종료된 만남에서도 수정할 수 있으며 유형은 생성 시 결정됩니다. " +
+                "장소 링크가 바뀌면 새 링크에서 위치를 추출합니다. 위치 추출에 실패한 계획은 같은 링크로 저장해도 다시 추출합니다.",
     )
     @ApiResponses(
         value = [
@@ -420,6 +413,7 @@ interface PreLogSwagger {
                     Content(
                         mediaType = MediaType.APPLICATION_JSON_VALUE,
                         examples = [
+                            ExampleObject(name = "장소 계획 수정", value = UPDATE_LOCATION_PLAN_SUCCESS_EXAMPLE),
                             ExampleObject(name = "메모 계획 수정", value = UPDATE_MEMO_PLAN_SUCCESS_EXAMPLE),
                         ],
                     ),
@@ -435,7 +429,7 @@ interface PreLogSwagger {
                         examples = [
                             ExampleObject(name = "요청값 검증 실패", ref = CommonOpenApiExample.INVALID_INPUT),
                             ExampleObject(name = "잘못된 계획 정보", value = INVALID_PLAN_EXAMPLE),
-                            ExampleObject(name = "위치 계획 수정 불가", value = PLAN_UPDATE_NOT_SUPPORTED_EXAMPLE),
+                            ExampleObject(name = "저장된 계획 유형과 요청 불일치", value = PLAN_UPDATE_TYPE_MISMATCH_EXAMPLE),
                         ],
                     ),
                 ],
@@ -482,6 +476,7 @@ interface PreLogSwagger {
                     mediaType = MediaType.APPLICATION_JSON_VALUE,
                     schema = Schema(implementation = UpdatePlanRequest::class),
                     examples = [
+                        ExampleObject(name = "장소 계획", value = UPDATE_LOCATION_PLAN_REQUEST_EXAMPLE),
                         ExampleObject(name = "메모 계획", value = UPDATE_MEMO_PLAN_REQUEST_EXAMPLE),
                     ],
                 ),
@@ -765,6 +760,9 @@ private const val CREATE_LOCATION_PLAN_REQUEST_EXAMPLE =
 private const val CREATE_MEMO_PLAN_REQUEST_EXAMPLE =
     """{"type":"MEMO","category":"RESTAURANT","title":"시드니 핫플 식당","content":"웨이팅을 대비해 여유롭게 일정을 잡아야 함"}"""
 
+private const val UPDATE_LOCATION_PLAN_REQUEST_EXAMPLE =
+    """{"category":"RESTAURANT","title":"광주 맛집","url":"https://place.map.kakao.com/123456"}"""
+
 private const val UPDATE_MEMO_PLAN_REQUEST_EXAMPLE =
     """{"category":"OTHER","title":"준비물","content":"우산 챙기기"}"""
 
@@ -773,6 +771,9 @@ private const val CREATE_LOCATION_PLAN_SUCCESS_EXAMPLE =
 
 private const val CREATE_MEMO_PLAN_SUCCESS_EXAMPLE =
     """{"code":"PRE_LOG-S001","message":"계획이 생성되었습니다.","data":{"planId":2,"meetingId":1,"creatorGroupMemberId":10,"type":"MEMO","category":"RESTAURANT","title":"시드니 핫플 식당","url":null,"content":"웨이팅을 대비해 여유롭게 일정을 잡아야 함"}}"""
+
+private const val UPDATE_LOCATION_PLAN_SUCCESS_EXAMPLE =
+    """{"code":"PRE_LOG-S004","message":"계획이 수정되었습니다.","data":{"planId":12,"meetingId":1,"creatorGroupMemberId":10,"type":"LOCATION","category":"RESTAURANT","title":"광주 맛집","url":"https://place.map.kakao.com/123456","content":null}}"""
 
 private const val UPDATE_MEMO_PLAN_SUCCESS_EXAMPLE =
     """{"code":"PRE_LOG-S004","message":"계획이 수정되었습니다.","data":{"planId":12,"meetingId":1,"creatorGroupMemberId":10,"type":"MEMO","category":"OTHER","title":"준비물","url":null,"content":"우산 챙기기"}}"""
@@ -810,11 +811,11 @@ private const val GET_PLAN_LIST_SUCCESS_EXAMPLE =
 private const val GET_PRE_LOG_MAIN_SUCCESS_EXAMPLE =
     """{"code":"PRE_LOG-S003","message":"Pre-log 메인 정보를 조회했습니다.","data":{"meetingId":7,"meetingName":"1박 2일 광주 여행","groupId":1,"groupName":"피놀리와 기니휘기","meetingStatus":"CONFIRMED","startDate":"2026-08-26","endDate":"2026-08-28","location":"광주광역시 000 000","isEnded":false,"canEditMeeting":true}}"""
 
-private const val GET_PLAN_DETAIL_SUCCESS_EXAMPLE =
-    """{"code":"PRE_LOG-S011","message":"메모 계획 상세 정보를 조회했습니다.","data":{"planId":12,"category":"OTHER","title":"준비물","content":"우산 챙기기","canEdit":true}}"""
+private const val GET_LOCATION_PLAN_DETAIL_SUCCESS_EXAMPLE =
+    """{"code":"PRE_LOG-S011","message":"계획 상세 정보를 조회했습니다.","data":{"planId":12,"type":"LOCATION","category":"RESTAURANT","title":"광주 맛집","url":"https://place.map.kakao.com/123456","content":null,"canEdit":true}}"""
 
-private const val PLAN_DETAIL_NOT_SUPPORTED_EXAMPLE =
-    """{"code":"PRE_LOG-E008","message":"메모 계획만 상세 조회할 수 있습니다.","data":{"fieldErrors":[],"timestamp":"2026-09-22T00:00:00Z"}}"""
+private const val GET_MEMO_PLAN_DETAIL_SUCCESS_EXAMPLE =
+    """{"code":"PRE_LOG-S011","message":"계획 상세 정보를 조회했습니다.","data":{"planId":13,"type":"MEMO","category":"OTHER","title":"준비물","url":null,"content":"우산 챙기기","canEdit":true}}"""
 
-private const val PLAN_UPDATE_NOT_SUPPORTED_EXAMPLE =
-    """{"code":"PRE_LOG-E006","message":"메모 계획만 수정할 수 있습니다.","data":{"fieldErrors":[],"timestamp":"2026-09-22T00:00:00Z"}}"""
+private const val PLAN_UPDATE_TYPE_MISMATCH_EXAMPLE =
+    """{"code":"PRE_LOG-E006","message":"수정 요청이 저장된 계획 유형과 일치하지 않습니다.","data":{"fieldErrors":[],"timestamp":"2026-09-22T00:00:00Z"}}"""

@@ -20,9 +20,7 @@ enum class MeetingErrorCode(
     MEETING_NOT_FOUND(HttpStatus.NOT_FOUND, "MEETING-E010", "만남을 찾을 수 없습니다."),
     NOT_MEETING_PARTICIPANT(HttpStatus.FORBIDDEN, "MEETING-E011", "해당 만남의 참여자가 아닙니다."),
     NOT_DATE_POLL_MEETING(HttpStatus.BAD_REQUEST, "MEETING-E012", "일정 조율 방식의 만남이 아닙니다."),
-    CREATOR_CANNOT_RESPOND_DATE_POLL(HttpStatus.FORBIDDEN, "MEETING-E013", "만남 생성자는 후보 일정에 응답할 수 없습니다."),
     DATE_POLL_NOT_SCHEDULING(HttpStatus.CONFLICT, "MEETING-E014", "일정 조율 중인 만남에만 응답할 수 있습니다."),
-    DATE_POLL_ALREADY_RESPONDED(HttpStatus.CONFLICT, "MEETING-E015", "후보 일정 응답을 이미 완료했습니다."),
     DUPLICATE_AVAILABLE_DATE(HttpStatus.BAD_REQUEST, "MEETING-E016", "중복된 후보 일정이 선택되었습니다."),
     INVALID_AVAILABLE_DATE(HttpStatus.BAD_REQUEST, "MEETING-E017", "해당 만남의 후보 일정이 아닙니다."),
     NOT_MEETING_OWNER(HttpStatus.FORBIDDEN, "MEETING-E018", "만남 방장만 만남을 관리할 수 있습니다."),
@@ -40,4 +38,6 @@ enum class MeetingErrorCode(
     ENDED_MEETING_MEMBERS_NOT_EDITABLE(HttpStatus.CONFLICT, "MEETING-E030", "종료된 만남의 참여자는 수정할 수 없습니다."),
     CREATOR_CANNOT_BE_EXCLUDED(HttpStatus.CONFLICT, "MEETING-E031", "만남 생성자는 만남에서 제외할 수 없습니다."),
     BILL_LOG_PARTICIPANT_CANNOT_BE_EXCLUDED(HttpStatus.CONFLICT, "MEETING-E032", "Bill-log 기록이 있는 참여자는 만남에서 제외할 수 없습니다."),
+    NOT_DATE_POLL_CREATOR(HttpStatus.FORBIDDEN, "MEETING-E033", "날짜 후보를 등록한 만남 생성자만 후보를 수정할 수 있습니다."),
+    DATE_POLL_CANDIDATES_NOT_EDITABLE(HttpStatus.CONFLICT, "MEETING-E034", "일정 조율 중인 만남의 날짜 후보만 수정할 수 있습니다."),
 }

@@ -2,6 +2,7 @@ package org.com.belog.prelog.repository
 
 import jakarta.persistence.EntityManager
 import jakarta.persistence.EntityManagerFactory
+import jakarta.persistence.LockModeType
 import org.com.belog.global.config.JpaAuditingConfig
 import org.com.belog.group.domain.Group
 import org.com.belog.group.domain.GroupMember
@@ -35,6 +36,7 @@ import java.math.BigDecimal
 import java.time.Instant
 import java.time.LocalDate
 import kotlin.test.assertEquals
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 @DataJpaTest
@@ -65,6 +67,24 @@ class PlanRepositoryTest {
 
     @Autowired
     private lateinit var entityManagerFactory: EntityManagerFactory
+
+    @Test
+    fun `수정용 계획 조회는 쓰기 잠금을 얻고 삭제된 만남의 계획을 제외한다`() {
+        val context = saveMeetingContext()
+        val plan = createLocationPlan(context.meeting, context.owner, PlanCategory.CAFE, "장소")
+        val planId = requireNotNull(planRepository.saveAndFlush(plan).id)
+        entityManager.clear()
+
+        val target = requireNotNull(planRepository.findActiveByIdForUpdate(planId))
+
+        assertEquals(LockModeType.PESSIMISTIC_WRITE, entityManager.getLockMode(target))
+
+        target.meeting.delete(Instant.parse("2026-09-21T00:00:00Z"))
+        entityManager.flush()
+        entityManager.clear()
+
+        assertNull(planRepository.findActiveByIdForUpdate(planId))
+    }
 
     @Test
     fun `지도 목록은 좌표가 확인된 계획만 조회한다`() {

@@ -6,9 +6,12 @@ import jakarta.validation.Valid
 import jakarta.validation.constraints.AssertTrue
 import jakarta.validation.constraints.NotBlank
 import jakarta.validation.constraints.Size
+import org.com.belog.global.error.BusinessException
 import org.com.belog.group.domain.Group
+import org.com.belog.meeting.code.MeetingErrorCode
 import org.com.belog.meeting.domain.Meeting
 import org.com.belog.meeting.domain.MeetingCandidateDateRange
+import org.com.belog.meeting.domain.MeetingDateRange
 import org.com.belog.meeting.domain.MeetingScheduleType
 import java.time.LocalDate
 
@@ -124,4 +127,11 @@ data class MeetingDateRangeRequest(
         requiredMode = Schema.RequiredMode.REQUIRED,
     )
     val endDate: LocalDate,
-)
+) {
+    internal fun toDomain(): MeetingDateRange =
+        try {
+            MeetingDateRange(startDate = startDate, endDate = endDate)
+        } catch (_: IllegalArgumentException) {
+            throw BusinessException(MeetingErrorCode.INVALID_MEETING_DATE_RANGE)
+        }
+}

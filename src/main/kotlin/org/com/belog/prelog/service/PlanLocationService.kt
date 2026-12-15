@@ -21,21 +21,22 @@ class PlanLocationService(
         url: String,
     ): Plan {
         planService.validatePlanCreation(meetingId = meetingId, userId = creatorUserId)
-        val normalizedUrl = url.trim()
-        val resolution =
-            planMapUrlDetector
-                .detect(normalizedUrl)
-                ?.let { provider -> resolveLocation(normalizedUrl, provider) }
-                ?: PlanLocationResolution.NotApplicable
-
         return planService.createLocationPlan(
             meetingId = meetingId,
             creatorUserId = creatorUserId,
             category = category,
             title = title,
             url = url,
-            locationResolution = resolution,
+            locationResolution = resolveLocation(url),
         )
+    }
+
+    internal fun resolveLocation(url: String): PlanLocationResolution {
+        val normalizedUrl = url.trim()
+        return planMapUrlDetector
+            .detect(normalizedUrl)
+            ?.let { provider -> resolveLocation(normalizedUrl, provider) }
+            ?: PlanLocationResolution.NotApplicable
     }
 
     private fun resolveLocation(

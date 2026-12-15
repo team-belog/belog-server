@@ -10,9 +10,14 @@ import org.com.belog.prelog.domain.PlanType
 import org.com.belog.prelog.service.PlanLikeService
 import org.com.belog.prelog.service.PlanLocationService
 import org.com.belog.prelog.service.PlanService
+import org.com.belog.prelog.service.PlanUpdateService
 import org.com.belog.prelog.service.PreLogService
 import org.com.belog.prelog.service.result.PlanDetailResult
+import org.hamcrest.Matchers.nullValue
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.CsvSource
+import org.junit.jupiter.params.provider.ValueSource
 import org.mockito.Mockito.mock
 import org.mockito.Mockito.verify
 import org.mockito.Mockito.verifyNoInteractions
@@ -46,6 +51,9 @@ class PlanControllerTest {
     private lateinit var planLocationService: PlanLocationService
 
     @MockitoBean
+    private lateinit var planUpdateService: PlanUpdateService
+
+    @MockitoBean
     private lateinit var preLogService: PreLogService
 
     @MockitoBean
@@ -57,8 +65,10 @@ class PlanControllerTest {
         `when`(planService.getPlanDetail(planId = 12L, userId = 15L)).thenReturn(
             PlanDetailResult(
                 planId = 12L,
+                type = PlanType.MEMO,
                 category = PlanCategory.OTHER,
                 title = "준비물",
+                url = null,
                 content = content,
                 canEdit = true,
             ),
@@ -69,6 +79,8 @@ class PlanControllerTest {
             .andExpect(status().isOk)
             .andExpect(jsonPath("$.code").value("PRE_LOG-S011"))
             .andExpect(jsonPath("$.data.planId").value(12))
+            .andExpect(jsonPath("$.data.type").value("MEMO"))
+            .andExpect(jsonPath("$.data.url").value(nullValue()))
             .andExpect(jsonPath("$.data.category").value("OTHER"))
             .andExpect(jsonPath("$.data.title").value("준비물"))
             .andExpect(jsonPath("$.data.content").value(content))
@@ -76,13 +88,68 @@ class PlanControllerTest {
     }
 
     @Test
-    fun `위치 계획 상세 조회 요청은 400을 반환한다`() {
-        `when`(planService.getPlanDetail(12L, 15L)).thenThrow(BusinessException(PreLogErrorCode.PLAN_DETAIL_NOT_SUPPORTED))
+    fun `장소 계획 상세 조회 응답에 링크와 수정 권한을 반환한다`() {
+        `when`(planService.getPlanDetail(planId = 12L, userId = 15L)).thenReturn(
+            PlanDetailResult(
+                planId = 12L,
+                type = PlanType.LOCATION,
+                category = PlanCategory.RESTAURANT,
+                title = "광주 맛집",
+                url = LOCATION_URL,
+                content = null,
+                canEdit = false,
+            ),
+        )
 
         mockMvc
             .perform(get("/api/v1/plans/12").principal(authenticatedUser()))
-            .andExpect(status().isBadRequest)
-            .andExpect(jsonPath("$.code").value("PRE_LOG-E008"))
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.code").value("PRE_LOG-S011"))
+            .andExpect(jsonPath("$.data.type").value("LOCATION"))
+            .andExpect(jsonPath("$.data.url").value(LOCATION_URL))
+            .andExpect(jsonPath("$.data.content").value(nullValue()))
+            .andExpect(jsonPath("$.data.canEdit").value(false))
+    }
+
+    @Test
+    fun `유형과 본문 없이 장소 계획의 링크를 수정한다`() {
+        val plan = mockLocationPlan()
+        `when`(planUpdateService.updatePlan(7L, 15L, PlanCategory.RESTAURANT, "광주 맛집", LOCATION_URL, null))
+            .thenReturn(plan)
+
+        mockMvc
+            .perform(updatePlanRequest(LOCATION_UPDATE_BODY))
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.code").value("PRE_LOG-S004"))
+            .andExpect(jsonPath("$.data.planId").value(7))
+            .andExpect(jsonPath("$.data.meetingId").value(1))
+            .andExpect(jsonPath("$.data.creatorGroupMemberId").value(10))
+            .andExpect(jsonPath("$.data.type").value("LOCATION"))
+            .andExpect(jsonPath("$.data.category").value("RESTAURANT"))
+            .andExpect(jsonPath("$.data.title").value("광주 맛집"))
+            .andExpect(jsonPath("$.data.url").value(LOCATION_URL))
+            .andExpect(jsonPath("$.data.content").value(nullValue()))
+        verifyNoInteractions(planService, planLocationService)
+    }
+
+    @ParameterizedTest
+    @CsvSource(
+        "PLAN_UPDATE_TYPE_MISMATCH, 400, PRE_LOG-E006",
+        "PLAN_UPDATE_FORBIDDEN, 403, PRE_LOG-E004",
+        "PLAN_NOT_FOUND, 404, PRE_LOG-E003",
+    )
+    fun `장소 수정 실패의 상태와 오류 코드를 반환한다`(
+        error: PreLogErrorCode,
+        expectedStatus: Int,
+        expectedCode: String,
+    ) {
+        `when`(planUpdateService.updatePlan(7L, 15L, PlanCategory.RESTAURANT, "광주 맛집", LOCATION_URL, null))
+            .thenThrow(BusinessException(error))
+
+        mockMvc
+            .perform(updatePlanRequest(LOCATION_UPDATE_BODY))
+            .andExpect(status().`is`(expectedStatus))
+            .andExpect(jsonPath("$.code").value(expectedCode))
     }
 
     @Test
@@ -94,11 +161,12 @@ class PlanControllerTest {
         `when`(plan.url).thenReturn(null)
         `when`(plan.content).thenReturn("우산 챙기기")
         `when`(
-            planService.updateMemoPlan(
+            planUpdateService.updatePlan(
                 planId = 7L,
                 userId = 15L,
                 category = PlanCategory.OTHER,
                 title = "준비물",
+                url = null,
                 content = "우산 챙기기",
             ),
         ).thenReturn(plan)
@@ -119,18 +187,22 @@ class PlanControllerTest {
             .andExpect(jsonPath("$.data.url").isEmpty)
     }
 
-    @Test
-    fun `메모 수정 본문이 공백이면 거절한다`() {
+    @ParameterizedTest
+    @ValueSource(
+        strings = [
+            """{"category":"OTHER","title":"준비물","content":"   "}""",
+            """{"category":"RESTAURANT","title":"광주 맛집"}""",
+            """{"category":"RESTAURANT","title":"광주 맛집","url":"$LOCATION_URL","content":"본문"}""",
+            """{"category":"RESTAURANT","title":"광주 맛집","url":"ftp://example.com/place"}""",
+        ],
+    )
+    fun `유형별 수정 필드가 올바르지 않으면 거절한다`(body: String) {
         mockMvc
-            .perform(
-                put("/api/v1/plans/7")
-                    .principal(authenticatedUser())
-                    .contentType(MediaType.APPLICATION_JSON)
-                    .content("""{"category":"OTHER","title":"준비물","content":"   "}"""),
-            ).andExpect(status().isBadRequest)
+            .perform(updatePlanRequest(body))
+            .andExpect(status().isBadRequest)
             .andExpect(jsonPath("$.code").value("CMN-E001"))
 
-        verifyNoInteractions(planService)
+        verifyNoInteractions(planUpdateService)
     }
 
     @Test
@@ -257,6 +329,17 @@ class PlanControllerTest {
         return plan
     }
 
+    private fun updatePlanRequest(body: String) =
+        put("/api/v1/plans/7")
+            .principal(authenticatedUser())
+            .contentType(MediaType.APPLICATION_JSON)
+            .content(body)
+
     private fun authenticatedUser(): UsernamePasswordAuthenticationToken =
         UsernamePasswordAuthenticationToken.authenticated("15", null, emptyList())
+
+    companion object {
+        private const val LOCATION_URL = "https://place.map.kakao.com/123456"
+        private const val LOCATION_UPDATE_BODY = """{"category":"RESTAURANT","title":"광주 맛집","url":"$LOCATION_URL"}"""
+    }
 }

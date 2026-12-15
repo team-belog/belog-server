@@ -42,13 +42,20 @@ class MeetingScheduleResponse protected constructor(
         foreignKey = ForeignKey(name = "fk_meeting_schedule_responses_participant_id"),
     )
     val participant: MeetingParticipant,
-    @Column(name = "responded_at", nullable = false, updatable = false)
-    val respondedAt: Instant,
+    respondedAt: Instant,
 ) : BaseEntity() {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     var id: Long? = null
         protected set
+
+    @Column(name = "responded_at", nullable = false)
+    var respondedAt: Instant = respondedAt
+        protected set
+
+    fun resubmit(respondedAt: Instant) {
+        this.respondedAt = respondedAt
+    }
 
     companion object {
         fun create(
@@ -58,9 +65,6 @@ class MeetingScheduleResponse protected constructor(
         ): MeetingScheduleResponse {
             require(participant.belongsTo(meeting)) {
                 "응답자는 해당 만남의 참여자여야 합니다."
-            }
-            require(!meeting.isCreatedBy(participant.groupMember)) {
-                "만남 생성자는 후보 일정에 응답할 수 없습니다."
             }
             require(meeting.scheduleType == MeetingScheduleType.POLL) {
                 "후보 일정 응답은 일정 조율 방식의 만남에만 등록할 수 있습니다."

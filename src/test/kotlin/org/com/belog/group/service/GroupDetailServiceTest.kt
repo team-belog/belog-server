@@ -44,6 +44,7 @@ class GroupDetailServiceTest {
             groupRepository = groupRepository,
             groupMemberRepository = groupMemberRepository,
             groupMemberFinder = GroupMemberFinder(groupMemberRepository),
+            groupMemberReader = GroupMemberReader(groupMemberRepository, userService),
             meetingRepository = meetingRepository,
             meetingParticipantRepository = participantRepository,
             meetingScheduleResponseRepository = responseRepository,
@@ -65,6 +66,20 @@ class GroupDetailServiceTest {
     }
 
     @Test
+    fun `만남에 참여하지 않는 멤버도 요청자 우선으로 멤버 목록과 총인원에 포함한다`() {
+        val outsideMeetingMember = member(3L, "만남 미참여자")
+        `when`(meetingOwner.user.id).thenReturn(2L)
+        `when`(groupMemberRepository.findAllWithUserByGroupId(1L))
+            .thenReturn(listOf(groupOwner, meetingOwner, outsideMeetingMember))
+
+        val result = service.getGroup(1L, 2L)
+
+        assertEquals(listOf("만남장", "그룹 방장", "만남 미참여자"), result.members.map { it.nickname })
+        assertEquals(listOf(true, false, false), result.members.map { it.isMe })
+        assertEquals(3, result.memberCount)
+    }
+
+    @Test
     fun `그룹 방장 여부와 관계없이 요청자의 만남장 여부를 반환한다`() {
         stubMeetings()
 
@@ -79,12 +94,24 @@ class GroupDetailServiceTest {
         )
         assertEquals(1, ownerResult.schedulingMeetings.single().participantCount)
         assertEquals(2, ownerResult.activeMeetings.single().participantCount)
-        assertTrue(ownerResult.schedulingMeetings.single().hasResponded)
-        assertFalse(groupOwnerResult.schedulingMeetings.single().hasResponded)
         assertTrue(ownerResult.schedulingMeetings.single().isMeetingOwner)
         assertTrue(ownerResult.activeMeetings.single().isMeetingOwner)
         assertFalse(groupOwnerResult.schedulingMeetings.single().isMeetingOwner)
         assertFalse(groupOwnerResult.activeMeetings.single().isMeetingOwner)
+    }
+
+    @Test
+    fun `만남 생성자의 투표 완료 여부는 응답 기록으로 판단한다`() {
+        stubMeetings()
+        `when`(responseRepository.findRespondedMeetingIds(listOf(10L), 2L)).thenReturn(emptyList())
+
+        val beforeResponse = service.getGroup(1L, 2L)
+        assertFalse(beforeResponse.schedulingMeetings.single().hasResponded)
+
+        `when`(responseRepository.findRespondedMeetingIds(listOf(10L), 2L)).thenReturn(listOf(10L))
+
+        val afterResponse = service.getGroup(1L, 2L)
+        assertTrue(afterResponse.schedulingMeetings.single().hasResponded)
     }
 
     @Test
@@ -113,8 +140,6 @@ class GroupDetailServiceTest {
         val afterDelegation = successorResult.schedulingMeetings.single()
         assertEquals(afterDelegation.participants, successorResult.activeMeetings.single().participants)
         assertEquals(afterDelegation.participantCount, successorResult.activeMeetings.single().participantCount)
-        assertFalse(successorResult.schedulingMeetings.single().hasResponded)
-        assertTrue(previousOwnerResult.schedulingMeetings.single().hasResponded)
         assertTrue(successorResult.schedulingMeetings.single().isMeetingOwner)
         assertTrue(successorResult.activeMeetings.single().isMeetingOwner)
         assertFalse(previousOwnerResult.schedulingMeetings.single().isMeetingOwner)
