@@ -53,6 +53,14 @@ auth:
     client-id: "${GOOGLE_CLIENT_ID}"
     client-secret: "${GOOGLE_CLIENT_SECRET}"
     redirect-uris: "${GOOGLE_REDIRECT_URIS}"
+  apple:
+    enabled: "${APPLE_AUTH_ENABLED:false}"
+    ios-client-id: "${APPLE_IOS_CLIENT_ID:}"
+    web-client-id: "${APPLE_WEB_CLIENT_ID:}"
+    web-redirect-uri: "${APPLE_WEB_REDIRECT_URI:}"
+    team-id: "${APPLE_TEAM_ID:}"
+    key-id: "${APPLE_KEY_ID:}"
+    private-key-base64: "${APPLE_PRIVATE_KEY_BASE64:}"
   jwt:
     secret: "${JWT_SECRET}"
     issuer: belog
