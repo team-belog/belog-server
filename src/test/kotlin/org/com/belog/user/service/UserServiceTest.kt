@@ -14,9 +14,6 @@ import org.com.belog.user.service.command.ProfileImageChange
 import org.com.belog.user.service.result.SocialUserResult
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
-import org.junit.jupiter.params.ParameterizedTest
-import org.junit.jupiter.params.provider.NullSource
-import org.junit.jupiter.params.provider.ValueSource
 import org.mockito.Mockito.doThrow
 import org.mockito.Mockito.verify
 import org.springframework.beans.factory.annotation.Autowired
@@ -78,45 +75,6 @@ class UserServiceTest {
         assertTrue(result.onboardingRequired)
         assertEquals(1, userRepository.count())
         assertEquals(ProfileImageSource.SOCIAL, userRepository.findById(result.userId).orElseThrow().profileImageSource)
-    }
-
-    @Test
-    fun `Apple 사용자는 비공개 릴레이 이메일로 가입한 후 이메일 없이 재로그인한다`() {
-        val email = "user@privaterelay.appleid.com"
-        val firstLogin =
-            userService.findOrCreateSocialUser(
-                provider = SocialProvider.APPLE,
-                providerUserId = "apple-subject",
-                email = email,
-            )
-
-        val secondLogin =
-            userService.findOrCreateSocialUser(
-                provider = SocialProvider.APPLE,
-                providerUserId = "apple-subject",
-                email = null,
-            )
-
-        assertEquals(firstLogin.userId, secondLogin.userId)
-        assertEquals(1, userRepository.count())
-        assertEquals(email, userRepository.findById(secondLogin.userId).orElseThrow().email)
-    }
-
-    @ParameterizedTest
-    @NullSource
-    @ValueSource(strings = ["", " "])
-    fun `이메일이 없는 Apple 신규 사용자의 가입을 거절한다`(email: String?) {
-        val exception =
-            assertFailsWith<BusinessException> {
-                userService.findOrCreateSocialUser(
-                    provider = SocialProvider.APPLE,
-                    providerUserId = "apple-subject",
-                    email = email,
-                )
-            }
-
-        assertEquals(UserErrorCode.SOCIAL_SIGNUP_EMAIL_REQUIRED, exception.errorCode)
-        assertEquals(0, userRepository.count())
     }
 
     @Test

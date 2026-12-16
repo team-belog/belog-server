@@ -14,7 +14,7 @@ import java.time.Duration
 import java.util.Base64
 
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
-class AppleLoginAttemptStore(
+class AppleLoginAttemptRepository(
     private val jdbcClient: JdbcClient,
     private val clock: Clock,
 ) {

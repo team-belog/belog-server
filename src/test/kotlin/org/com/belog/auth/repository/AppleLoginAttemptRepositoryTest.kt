@@ -28,27 +28,27 @@ import kotlin.test.assertFailsWith
 @SpringBootTest(properties = ["spring.flyway.enabled=true", "spring.jpa.hibernate.ddl-auto=none"])
 @ActiveProfiles("test")
 @Testcontainers(disabledWithoutDocker = true)
-class AppleLoginAttemptStoreTest {
+class AppleLoginAttemptRepositoryTest {
     @Autowired
-    private lateinit var attemptStore: AppleLoginAttemptStore
+    private lateinit var attemptRepository: AppleLoginAttemptRepository
 
     @Autowired
     private lateinit var jdbcClient: JdbcClient
 
     @Test
     fun `다른 플랫폼의 요청은 로그인 시도를 소비할 수 없다`() {
-        val attempt = attemptStore.create(AppleLoginPlatform.WEB)
+        val attempt = attemptRepository.create(AppleLoginPlatform.WEB)
 
         val exception =
-            assertFailsWith<BusinessException> { attemptStore.consume(attempt.id, AppleLoginPlatform.IOS) }
+            assertFailsWith<BusinessException> { attemptRepository.consume(attempt.id, AppleLoginPlatform.IOS) }
 
         assertEquals(AuthErrorCode.INVALID_APPLE_LOGIN_ATTEMPT, exception.errorCode)
-        assertEquals(attempt.nonce, attemptStore.consume(attempt.id, AppleLoginPlatform.WEB))
+        assertEquals(attempt.nonce, attemptRepository.consume(attempt.id, AppleLoginPlatform.WEB))
     }
 
     @Test
     fun `만료된 로그인 시도는 거부하고 새 시도를 만들 때 정리한다`() {
-        val attempt = attemptStore.create(AppleLoginPlatform.IOS)
+        val attempt = attemptRepository.create(AppleLoginPlatform.IOS)
         jdbcClient
             .sql("UPDATE apple_login_attempts SET expires_at = :expiresAt WHERE id = :id")
             .param("expiresAt", Timestamp.from(Instant.now().minusSeconds(1)))
@@ -56,8 +56,8 @@ class AppleLoginAttemptStoreTest {
             .update()
 
         val exception =
-            assertFailsWith<BusinessException> { attemptStore.consume(attempt.id, AppleLoginPlatform.IOS) }
-        attemptStore.create(AppleLoginPlatform.IOS)
+            assertFailsWith<BusinessException> { attemptRepository.consume(attempt.id, AppleLoginPlatform.IOS) }
+        attemptRepository.create(AppleLoginPlatform.IOS)
 
         assertEquals(AuthErrorCode.INVALID_APPLE_LOGIN_ATTEMPT, exception.errorCode)
         assertEquals(
@@ -72,7 +72,7 @@ class AppleLoginAttemptStoreTest {
 
     @Test
     fun `동시에 같은 시도를 사용하면 한 요청만 nonce를 받는다`() {
-        val attempt = attemptStore.create(AppleLoginPlatform.IOS)
+        val attempt = attemptRepository.create(AppleLoginPlatform.IOS)
         val start = CountDownLatch(1)
         val executor = Executors.newFixedThreadPool(2)
 
@@ -82,7 +82,7 @@ class AppleLoginAttemptStoreTest {
                     executor.submit<Any> {
                         start.await()
                         try {
-                            attemptStore.consume(attempt.id, AppleLoginPlatform.IOS)
+                            attemptRepository.consume(attempt.id, AppleLoginPlatform.IOS)
                         } catch (exception: BusinessException) {
                             exception.errorCode
                         }

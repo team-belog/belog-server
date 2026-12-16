@@ -3,6 +3,7 @@ package org.com.belog.auth.config
 import org.springframework.beans.factory.annotation.Qualifier
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
+import org.springframework.http.HttpMethod
 import org.springframework.security.config.annotation.web.builders.HttpSecurity
 import org.springframework.security.config.http.SessionCreationPolicy
 import org.springframework.security.oauth2.jwt.JwtDecoder
@@ -25,6 +26,11 @@ class SecurityConfig {
             .sessionManagement { session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS) }
             .authorizeHttpRequests { requests ->
                 requests
+                    .requestMatchers(
+                        HttpMethod.POST,
+                        "/api/v1/auth/apple/ios/start",
+                        "/api/v1/auth/apple/ios",
+                    ).permitAll()
                     .requestMatchers(
                         "/api/v1/auth/google",
                         "/api/v1/auth/refresh",

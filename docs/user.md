@@ -17,5 +17,5 @@
 
 - [UserControllerTest](../src/test/kotlin/org/com/belog/user/controller/UserControllerTest.kt)에서 온보딩·프로필·계좌 API의 입력과 응답을 확인합니다.
 - [UserServiceTest](../src/test/kotlin/org/com/belog/user/service/UserServiceTest.kt)와 [UserProfileImageTest](../src/test/kotlin/org/com/belog/user/service/UserProfileImageTest.kt)에서 온보딩과 닉네임, 프로필 이미지 처리를 확인합니다.
-- `UserServiceTest`에서 Apple 계정 생성, 이메일 없는 재로그인 및 신규 가입 거절, 제공자별 계정 구분을 확인합니다.
+- `UserServiceTest`에서 소셜 제공자별 계정 구분을 확인합니다. [LoginTransactionServiceConcurrencyTest](../src/test/kotlin/org/com/belog/auth/service/LoginTransactionServiceConcurrencyTest.kt)에서 Apple 계정 생성, 이메일 없는 재로그인과 신규 가입 거절을 확인합니다.
 - [UserWithdrawalServiceTest](../src/test/kotlin/org/com/belog/user/service/UserWithdrawalServiceTest.kt)에서 방장 위임, 미정산 시 변경 차단, 탈퇴와 결제 등록의 동시 실행을 검증합니다.

@@ -1,7 +1,7 @@
 package org.com.belog.auth.config
 
 import org.com.belog.auth.infrastructure.AppleTokenClient
-import org.com.belog.auth.repository.AppleLoginAttemptStore
+import org.com.belog.auth.repository.AppleLoginAttemptRepository
 import org.com.belog.auth.service.AppleAuthenticationService
 import org.com.belog.auth.service.LoginTransactionService
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
@@ -48,17 +48,17 @@ class AppleTokenConfig {
     }
 
     @Bean
-    fun appleLoginAttemptStore(
+    fun appleLoginAttemptRepository(
         jdbcClient: JdbcClient,
         clock: Clock,
-    ): AppleLoginAttemptStore = AppleLoginAttemptStore(jdbcClient, clock)
+    ): AppleLoginAttemptRepository = AppleLoginAttemptRepository(jdbcClient, clock)
 
     @Bean
     fun appleAuthenticationService(
-        attemptStore: AppleLoginAttemptStore,
+        attemptRepository: AppleLoginAttemptRepository,
         tokenClient: AppleTokenClient,
         loginTransactionService: LoginTransactionService,
-    ): AppleAuthenticationService = AppleAuthenticationService(attemptStore, tokenClient, loginTransactionService)
+    ): AppleAuthenticationService = AppleAuthenticationService(attemptRepository, tokenClient, loginTransactionService)
 }
 
 internal const val APPLE_ISSUER = "https://appleid.apple.com"

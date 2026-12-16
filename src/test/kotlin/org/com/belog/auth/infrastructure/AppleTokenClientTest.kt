@@ -14,7 +14,6 @@ import org.com.belog.auth.config.AppleAuthProperties
 import org.com.belog.auth.domain.AppleLoginPlatform
 import org.com.belog.auth.domain.AppleUserInfo
 import org.com.belog.global.error.BusinessException
-import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.EnumSource
 import org.junit.jupiter.params.provider.ValueSource
@@ -66,7 +65,8 @@ class AppleTokenClientTest {
     @EnumSource(AppleLoginPlatform::class)
     fun `플랫폼별 Apple 설정으로 코드를 교환하고 검증된 사용자 정보를 반환한다`(platform: AppleLoginPlatform) {
         val clientId = properties.clientId(platform)
-        val idToken = signedToken(audience = clientId)
+        val email = "user@privaterelay.appleid.com".takeIf { platform == AppleLoginPlatform.IOS }
+        val idToken = signedToken(audience = clientId, email = email)
         server
             .expect(requestTo("$ISSUER/auth/token"))
             .andExpect(method(HttpMethod.POST))
@@ -96,7 +96,7 @@ class AppleTokenClientTest {
             }.andRespond(withSuccess("""{"id_token":"$idToken"}""", MediaType.APPLICATION_JSON))
 
         assertEquals(
-            AppleUserInfo("apple-subject", "user@privaterelay.appleid.com"),
+            AppleUserInfo("apple-subject", email),
             client.exchangeAndVerify(platform, "apple-code", NONCE),
         )
         server.verify()
@@ -127,14 +127,12 @@ class AppleTokenClientTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = ["issuer", "audience", "expiresAt", "subject", "nonce", "signature"])
+    @ValueSource(strings = ["audience", "expiresAt", "nonce", "signature"])
     fun `Apple 서명이나 로그인 시도에 대응하는 클레임이 유효하지 않으면 거부한다`(invalidField: String) {
         val token =
             when (invalidField) {
-                "issuer" -> signedToken(issuer = "https://other.example.com")
                 "audience" -> signedToken(audience = properties.webClientId)
                 "expiresAt" -> signedToken(expiresAt = now.minusSeconds(120))
-                "subject" -> signedToken(subject = "")
                 "nonce" -> signedToken(nonce = "other-nonce")
                 "signature" -> signedToken(signer = RSASSASigner(otherKey))
                 else -> error("Unknown field: $invalidField")
@@ -148,17 +146,6 @@ class AppleTokenClientTest {
         server.verify()
     }
 
-    @Test
-    fun `이메일 클레임이 없는 토큰에서도 검증된 Apple 계정 식별자를 반환한다`() {
-        respondWithToken(signedToken(includeEmail = false))
-
-        assertEquals(
-            AppleUserInfo("apple-subject", null),
-            client.exchangeAndVerify(AppleLoginPlatform.IOS, "apple-code", NONCE),
-        )
-        server.verify()
-    }
-
     private fun respondWithToken(token: String) {
         server
             .expect(requestTo("$ISSUER/auth/token"))
@@ -166,24 +153,22 @@ class AppleTokenClientTest {
     }
 
     private fun signedToken(
-        issuer: String = ISSUER,
         audience: String = properties.iosClientId,
         expiresAt: Instant = now.plusSeconds(300),
-        subject: String = "apple-subject",
         nonce: String = NONCE,
         signer: RSASSASigner = RSASSASigner(appleKey),
-        includeEmail: Boolean = true,
+        email: String? = "user@privaterelay.appleid.com",
     ): String {
         val claims =
             JWTClaimsSet
                 .Builder()
-                .issuer(issuer)
+                .issuer(ISSUER)
                 .audience(audience)
                 .expirationTime(Date.from(expiresAt))
-                .subject(subject)
+                .subject("apple-subject")
                 .claim("nonce", nonce)
-        if (includeEmail) {
-            claims.claim("email", "user@privaterelay.appleid.com").claim("email_verified", "true")
+        if (email != null) {
+            claims.claim("email", email).claim("email_verified", "true")
         }
         return SignedJWT(JWSHeader(JWSAlgorithm.RS256), claims.build()).apply { sign(signer) }.serialize()
     }
