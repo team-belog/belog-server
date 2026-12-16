@@ -1,7 +1,8 @@
 package org.com.belog.auth.service
 
-import org.com.belog.auth.domain.GoogleLoginResult
+import org.com.belog.auth.domain.AppleUserInfo
 import org.com.belog.auth.domain.GoogleUserInfo
+import org.com.belog.auth.domain.SocialLoginResult
 import org.com.belog.auth.infrastructure.JwtTokenProvider
 import org.com.belog.user.domain.SocialProvider
 import org.com.belog.user.service.UserService
@@ -15,13 +16,35 @@ class LoginTransactionService(
     private val refreshTokenService: RefreshTokenService,
 ) {
     @Transactional
-    fun login(googleUserInfo: GoogleUserInfo): GoogleLoginResult {
+    fun login(googleUserInfo: GoogleUserInfo): SocialLoginResult =
+        login(
+            provider = SocialProvider.GOOGLE,
+            providerUserId = googleUserInfo.providerUserId,
+            email = googleUserInfo.email,
+            socialProfileImageUrl = googleUserInfo.profileImageUrl,
+        )
+
+    @Transactional
+    fun login(appleUserInfo: AppleUserInfo): SocialLoginResult =
+        login(
+            provider = SocialProvider.APPLE,
+            providerUserId = appleUserInfo.providerUserId,
+            email = appleUserInfo.email,
+            socialProfileImageUrl = null,
+        )
+
+    private fun login(
+        provider: SocialProvider,
+        providerUserId: String,
+        email: String?,
+        socialProfileImageUrl: String?,
+    ): SocialLoginResult {
         val socialUser =
             userService.findOrCreateSocialUser(
-                provider = SocialProvider.GOOGLE,
-                providerUserId = googleUserInfo.providerUserId,
-                email = googleUserInfo.email,
-                socialProfileImageUrl = googleUserInfo.profileImageUrl,
+                provider = provider,
+                providerUserId = providerUserId,
+                email = email,
+                socialProfileImageUrl = socialProfileImageUrl,
             )
         val tokens = jwtTokenProvider.createTokens(socialUser.userId)
         refreshTokenService.saveOrUpdate(
@@ -30,7 +53,7 @@ class LoginTransactionService(
             expiration = tokens.refreshTokenExpiration,
         )
 
-        return GoogleLoginResult(
+        return SocialLoginResult(
             tokens = tokens,
             onboardingRequired = socialUser.onboardingRequired,
             socialProfileImageUrl = socialUser.socialProfileImageUrl,

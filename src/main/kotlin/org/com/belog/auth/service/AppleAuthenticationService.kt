@@ -2,22 +2,27 @@ package org.com.belog.auth.service
 
 import org.com.belog.auth.domain.AppleLoginAttempt
 import org.com.belog.auth.domain.AppleLoginPlatform
-import org.com.belog.auth.domain.AppleUserInfo
+import org.com.belog.auth.domain.SocialLoginResult
 import org.com.belog.auth.infrastructure.AppleTokenClient
 import org.com.belog.auth.repository.AppleLoginAttemptStore
+import org.springframework.transaction.annotation.Propagation
+import org.springframework.transaction.annotation.Transactional
 
+@Transactional(propagation = Propagation.NOT_SUPPORTED)
 class AppleAuthenticationService(
     private val attemptStore: AppleLoginAttemptStore,
     private val tokenClient: AppleTokenClient,
+    private val loginTransactionService: LoginTransactionService,
 ) {
     fun start(platform: AppleLoginPlatform): AppleLoginAttempt = attemptStore.create(platform)
 
-    fun authenticate(
+    fun login(
         platform: AppleLoginPlatform,
         attemptId: String,
         authorizationCode: String,
-    ): AppleUserInfo {
+    ): SocialLoginResult {
         val nonce = attemptStore.consume(attemptId, platform)
-        return tokenClient.exchangeAndVerify(platform, authorizationCode, nonce)
+        val appleUserInfo = tokenClient.exchangeAndVerify(platform, authorizationCode, nonce)
+        return loginTransactionService.login(appleUserInfo)
     }
 }

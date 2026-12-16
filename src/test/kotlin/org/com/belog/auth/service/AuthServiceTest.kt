@@ -1,8 +1,8 @@
 package org.com.belog.auth.service
 
 import org.com.belog.auth.domain.AuthTokens
-import org.com.belog.auth.domain.GoogleLoginResult
 import org.com.belog.auth.domain.GoogleUserInfo
+import org.com.belog.auth.domain.SocialLoginResult
 import org.com.belog.auth.infrastructure.GoogleAuthorizationCodeClient
 import org.com.belog.auth.infrastructure.GoogleIdTokenVerifier
 import org.com.belog.auth.infrastructure.JwtTokenProvider
@@ -51,7 +51,7 @@ class AuthServiceTest {
             ),
         ).thenReturn("google-id-token")
         `when`(googleIdTokenVerifier.verify("google-id-token")).thenReturn(googleUserInfo)
-        val loginResult = GoogleLoginResult(tokens = tokens, onboardingRequired = true)
+        val loginResult = SocialLoginResult(tokens = tokens, onboardingRequired = true)
         `when`(loginTransactionService.login(googleUserInfo)).thenReturn(loginResult)
 
         val result =

@@ -1,6 +1,6 @@
 package org.com.belog.auth.service
 
-import org.com.belog.auth.domain.GoogleLoginResult
+import org.com.belog.auth.domain.SocialLoginResult
 import org.com.belog.auth.domain.TokenReissueResult
 import org.com.belog.auth.infrastructure.GoogleAuthorizationCodeClient
 import org.com.belog.auth.infrastructure.GoogleIdTokenVerifier
@@ -19,7 +19,7 @@ class AuthService(
     fun loginWithGoogle(
         authorizationCode: String,
         redirectUri: String,
-    ): GoogleLoginResult {
+    ): SocialLoginResult {
         val idToken = googleAuthorizationCodeClient.exchangeForIdToken(authorizationCode, redirectUri)
         val googleUserInfo = googleIdTokenVerifier.verify(idToken)
 
