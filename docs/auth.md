@@ -31,9 +31,17 @@
 
 로그인 시도는 5분 동안 유효합니다. 만료되거나 사용된 뒤에는 시작 API를 다시 호출합니다. 신규 가입 시 이메일이 없으면 `400 USER-E014`, 로그인 시도·인가 코드·ID Token이 유효하지 않으면 각각 `401 AUTH-E007`, `401 AUTH-E008`, `401 AUTH-E009`를 반환합니다. Apple 인증 서버의 통신 또는 응답 오류에는 `502 AUTH-E010`을 반환합니다.
 
+#### 웹 API
+
+1. FE는 [AppleWebAuthController](../src/main/kotlin/org/com/belog/auth/controller/AppleWebAuthController.kt)의 `POST /api/v1/auth/apple/web/start`를 HTML 폼으로 탐색합니다. 서버는 해당 브라우저에 5분짜리 로그인 시도 쿠키를 설정하고, `state`와 `nonce`를 포함해 Apple 인증 페이지로 `303 See Other`를 반환합니다.
+2. Apple은 `POST /api/v1/auth/apple/web/callback`에 `state`와 `code` 또는 `error`를 `application/x-www-form-urlencoded`로 보냅니다. 서버는 브라우저 쿠키와 `state`를 비교하고 로그인 시도를 한 번만 소비합니다. 만료·재사용·불일치 시도는 `401 AUTH-E007`로 거부합니다.
+3. 로그인 성공 시 서버는 HttpOnly `refresh_token` 쿠키를 발급하고 프런트엔드 결과 페이지로 `303 See Other`를 반환합니다. 결과 URL에는 `appleLogin=success`, `cancelled`, `failed` 중 하나가 들어갑니다. FE는 성공 시 쿠키를 포함해 `POST /api/v1/auth/refresh`를 호출하고 응답 본문에서 Access Token과 온보딩 여부를 읽습니다.
+
+웹 시작·콜백은 같은 HTTPS API 호스트에서 제공해야 합니다. 로그인 시도 쿠키에는 Apple의 교차 사이트 폼 제출에서 사용할 수 있도록 `SameSite=None`과 `Secure`가 적용됩니다. FE는 API 쿠키를 보낼 수 있는 출처에서 재발급을 요청해야 합니다. FE와 API의 출처가 다르면 서버의 CORS 허용 목록에 FE 출처를 포함하고, 재발급 요청에서 `credentials: "include"`를 지정합니다.
+
 #### 서버 설정 및 검증
 
-- `APPLE_AUTH_ENABLED=true`로 인증 컴포넌트를 활성화합니다. `APPLE_IOS_CLIENT_ID`에는 Bundle ID, `APPLE_WEB_CLIENT_ID`에는 같은 Primary App ID에 연결한 웹 Services ID, `APPLE_WEB_REDIRECT_URI`에는 등록된 HTTPS 콜백 URL을 설정합니다.
+- `APPLE_AUTH_ENABLED=true`로 인증 컴포넌트를 활성화합니다. `APPLE_IOS_CLIENT_ID`에는 Bundle ID, `APPLE_WEB_CLIENT_ID`에는 같은 Primary App ID에 연결한 웹 Services ID, `APPLE_WEB_REDIRECT_URI`에는 Apple에 등록한 백엔드 HTTPS 콜백 URL을 설정합니다. `APPLE_WEB_RESULT_REDIRECT_URI`에는 콜백 처리 후 브라우저가 이동할 프런트엔드 HTTPS URL을 설정합니다.
 - `APPLE_TEAM_ID`, `APPLE_KEY_ID`, `APPLE_PRIVATE_KEY_BASE64`를 환경에서 주입합니다. 개인 키 값에는 `.p8` 파일의 PEM 시작·끝 줄과 줄바꿈을 제외한 Base64 본문을 넣습니다. 서버는 플랫폼의 client ID를 대상으로 유효기간 5분의 client secret을 서명합니다.
 - [AppleAuthenticationService](../src/main/kotlin/org/com/belog/auth/service/AppleAuthenticationService.kt)는 플랫폼과 nonce를 5분짜리 MySQL 로그인 시도에 저장하고 인가 코드 교환 전에 한 번만 소비합니다. 실패한 시도는 새로 시작합니다. [AppleTokenClient](../src/main/kotlin/org/com/belog/auth/infrastructure/AppleTokenClient.kt)는 Apple 공개키로 서명을 확인하고 발급자, 플랫폼별 대상, 만료 시각, 사용자 식별자, nonce를 검증합니다.
 - 검증에 성공하면 Apple 사용자 식별자(`sub`)로 계정을 조회합니다. 기존 계정은 이메일 없이도 로그인할 수 있고 신규 가입에는 확인된 이메일이 필요합니다.
@@ -51,5 +59,5 @@
 - [AppleIosAuthControllerTest](../src/test/kotlin/org/com/belog/auth/controller/AppleIosAuthControllerTest.kt)에서 인증 헤더 없는 iOS 로그인 시작·완료, 성공 응답과 쿠키, 입력 및 인증 실패를 검증합니다.
 - [RefreshTokenServiceTest](../src/test/kotlin/org/com/belog/auth/service/RefreshTokenServiceTest.kt)에서 만료·불일치·탈퇴 계정의 재발급 거절과 토큰 교체를 검증합니다.
 - [LoginTransactionServiceConcurrencyTest](../src/test/kotlin/org/com/belog/auth/service/LoginTransactionServiceConcurrencyTest.kt)에서 동시 로그인 후 저장된 토큰이 하나인지, 토큰 저장 실패 시 신규 계정도 롤백되는지 검증합니다.
-- [AppleTokenClientTest](../src/test/kotlin/org/com/belog/auth/infrastructure/AppleTokenClientTest.kt)에서 iOS·웹 코드 교환과 실패를, [AppleLoginAttemptRepositoryTest](../src/test/kotlin/org/com/belog/auth/repository/AppleLoginAttemptRepositoryTest.kt)에서 로그인 시도의 만료와 일회성 소비를 검증합니다.
+- [AppleTokenClientTest](../src/test/kotlin/org/com/belog/auth/infrastructure/AppleTokenClientTest.kt)에서 iOS·웹 코드 교환과 실패를, [AppleLoginIntegrationTest](../src/test/kotlin/org/com/belog/auth/AppleLoginIntegrationTest.kt)에서 웹 콜백·재발급 흐름과 로그인 시도의 만료·일회성 소비를 검증합니다.
 - [AppleAuthenticationServiceTest](../src/test/kotlin/org/com/belog/auth/service/AppleAuthenticationServiceTest.kt)에서 인증 검증 실패 시 계정 처리 차단을 확인합니다. `LoginTransactionServiceConcurrencyTest`에서 Apple 계정 생성, 이메일 없는 재로그인, 신규 가입 거절을 확인합니다.

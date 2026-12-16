@@ -30,6 +30,8 @@ class SecurityConfig {
                         HttpMethod.POST,
                         "/api/v1/auth/apple/ios/start",
                         "/api/v1/auth/apple/ios",
+                        APPLE_WEB_START_PATH,
+                        APPLE_WEB_CALLBACK_PATH,
                     ).permitAll()
                     .requestMatchers(
                         "/api/v1/auth/google",
@@ -71,3 +73,6 @@ class SecurityConfig {
         private const val LOGOUT_PATH = "/api/v1/auth/logout"
     }
 }
+
+internal const val APPLE_WEB_START_PATH = "/api/v1/auth/apple/web/start"
+internal const val APPLE_WEB_CALLBACK_PATH = "/api/v1/auth/apple/web/callback"

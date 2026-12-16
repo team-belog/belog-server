@@ -47,6 +47,7 @@ class AppleTokenClientTest {
             iosClientId = "example.belog.ios",
             webClientId = "example.belog.web",
             webRedirectUri = URI.create("https://api.example.com/api/v1/auth/apple/web/callback"),
+            webResultRedirectUri = URI.create("https://example.com/oauth/apple/complete"),
             teamId = "team-id",
             keyId = "key-id",
             privateKeyBase64 = Base64.getEncoder().encodeToString(clientSecretKey.toECPrivateKey().encoded),

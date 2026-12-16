@@ -58,6 +58,7 @@ auth:
     ios-client-id: "${APPLE_IOS_CLIENT_ID:}"
     web-client-id: "${APPLE_WEB_CLIENT_ID:}"
     web-redirect-uri: "${APPLE_WEB_REDIRECT_URI:}"
+    web-result-redirect-uri: "${APPLE_WEB_RESULT_REDIRECT_URI:}"
     team-id: "${APPLE_TEAM_ID:}"
     key-id: "${APPLE_KEY_ID:}"
     private-key-base64: "${APPLE_PRIVATE_KEY_BASE64:}"

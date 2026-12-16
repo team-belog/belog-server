@@ -14,6 +14,7 @@ class AppleAuthProperties(
     @field:NotBlank
     val webClientId: String,
     val webRedirectUri: URI,
+    val webResultRedirectUri: URI,
     @field:NotBlank
     val teamId: String,
     @field:NotBlank
@@ -23,12 +24,10 @@ class AppleAuthProperties(
 ) {
     init {
         require(iosClientId != webClientId) { "Apple iOS Bundle ID and web Services ID must be distinct." }
-        require(
-            webRedirectUri.scheme == "https" &&
-                !webRedirectUri.host.isNullOrBlank() &&
-                webRedirectUri.rawFragment == null &&
-                webRedirectUri.rawUserInfo == null,
-        ) { "Apple web redirect URI must be an HTTPS URL without a fragment or user information." }
+        require(isHttpsRedirect(webRedirectUri)) { "Apple web redirect URI must be an HTTPS URL without a fragment or user information." }
+        require(isHttpsRedirect(webResultRedirectUri)) {
+            "Apple web result redirect URI must be an HTTPS URL without a fragment or user information."
+        }
     }
 
     fun clientId(platform: AppleLoginPlatform): String =
@@ -36,4 +35,10 @@ class AppleAuthProperties(
             AppleLoginPlatform.IOS -> iosClientId
             AppleLoginPlatform.WEB -> webClientId
         }
+
+    private fun isHttpsRedirect(uri: URI): Boolean =
+        uri.scheme == "https" &&
+            !uri.host.isNullOrBlank() &&
+            uri.rawFragment == null &&
+            uri.rawUserInfo == null
 }

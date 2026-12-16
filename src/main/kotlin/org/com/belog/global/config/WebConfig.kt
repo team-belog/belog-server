@@ -1,5 +1,6 @@
 package org.com.belog.global.config
 
+import org.com.belog.auth.config.APPLE_WEB_CALLBACK_PATH
 import org.com.belog.auth.config.AuthCorsProcessor
 import org.com.belog.auth.config.RefreshTokenOriginInterceptor
 import org.com.belog.global.resolver.LoginUserIdArgumentResolver
@@ -8,6 +9,7 @@ import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.boot.web.servlet.FilterRegistrationBean
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
+import org.springframework.http.HttpMethod
 import org.springframework.web.cors.CorsConfiguration
 import org.springframework.web.cors.CorsConfigurationSource
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource
@@ -35,8 +37,18 @@ class WebConfig(
                 maxAge = CORS_MAX_AGE_SECONDS
             }
 
-        return UrlBasedCorsConfigurationSource().apply {
-            registerCorsConfiguration("/**", configuration)
+        val source =
+            UrlBasedCorsConfigurationSource().apply {
+                registerCorsConfiguration("/**", configuration)
+            }
+        return CorsConfigurationSource { request ->
+            val path = request.requestURI.removePrefix(request.contextPath)
+            // Apple sends a top-level form POST. The callback checks state against its browser cookie.
+            if (request.method == HttpMethod.POST.name() && path == APPLE_WEB_CALLBACK_PATH) {
+                null
+            } else {
+                source.getCorsConfiguration(request)
+            }
         }
     }
 

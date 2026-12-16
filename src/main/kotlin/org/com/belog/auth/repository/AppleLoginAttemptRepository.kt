@@ -10,7 +10,6 @@ import org.springframework.transaction.annotation.Transactional
 import java.security.SecureRandom
 import java.sql.Timestamp
 import java.time.Clock
-import java.time.Duration
 import java.util.Base64
 
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
@@ -36,7 +35,7 @@ class AppleLoginAttemptRepository(
             ).param("id", attempt.id)
             .param("platform", platform.name)
             .param("nonce", attempt.nonce)
-            .param("expiresAt", Timestamp.from(now.plus(ATTEMPT_TTL)))
+            .param("expiresAt", Timestamp.from(now.plus(AppleLoginAttempt.TTL)))
             .update()
         return attempt
     }
@@ -75,7 +74,6 @@ class AppleLoginAttemptRepository(
     private fun randomToken(): String = Base64.getUrlEncoder().withoutPadding().encodeToString(ByteArray(32).also(random::nextBytes))
 
     companion object {
-        private val ATTEMPT_TTL = Duration.ofMinutes(5)
         private val ATTEMPT_ID_PATTERN = Regex("[A-Za-z0-9_-]{43}")
     }
 }

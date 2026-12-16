@@ -16,6 +16,13 @@ class AppleAuthenticationService(
 ) {
     fun start(platform: AppleLoginPlatform): AppleLoginAttempt = attemptRepository.create(platform)
 
+    fun cancel(
+        platform: AppleLoginPlatform,
+        attemptId: String,
+    ) {
+        attemptRepository.consume(attemptId, platform)
+    }
+
     fun login(
         platform: AppleLoginPlatform,
         attemptId: String,
