@@ -26,13 +26,8 @@ class SecurityConfig {
             .sessionManagement { session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS) }
             .authorizeHttpRequests { requests ->
                 requests
-                    .requestMatchers(
-                        HttpMethod.POST,
-                        "/api/v1/auth/apple/ios/start",
-                        "/api/v1/auth/apple/ios",
-                        APPLE_WEB_START_PATH,
-                        APPLE_WEB_CALLBACK_PATH,
-                    ).permitAll()
+                    .requestMatchers(HttpMethod.POST, *APPLE_LOGIN_PATHS)
+                    .permitAll()
                     .requestMatchers(
                         "/api/v1/auth/google",
                         "/api/v1/auth/refresh",
@@ -61,7 +56,7 @@ class SecurityConfig {
         return BearerTokenResolver { request ->
             val requestPath = request.requestURI.removePrefix(request.contextPath)
 
-            if (requestPath == LOGOUT_PATH) {
+            if (requestPath == LOGOUT_PATH || (request.method == HttpMethod.POST.name() && requestPath in APPLE_LOGIN_PATHS)) {
                 null
             } else {
                 delegate.resolve(request)
@@ -71,6 +66,13 @@ class SecurityConfig {
 
     companion object {
         private const val LOGOUT_PATH = "/api/v1/auth/logout"
+        private val APPLE_LOGIN_PATHS =
+            arrayOf(
+                "/api/v1/auth/apple/ios/start",
+                "/api/v1/auth/apple/ios",
+                APPLE_WEB_START_PATH,
+                APPLE_WEB_CALLBACK_PATH,
+            )
     }
 }
 

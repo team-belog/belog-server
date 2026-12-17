@@ -111,8 +111,9 @@ class AppleLoginIntegrationTest {
                     .cookie(stateCookie)
                     .formField("state", stateCookie.value)
                     .formField("code", "apple-code"),
-            ).andExpect(status().isUnauthorized)
-            .andExpect(jsonPath("$.code").value("AUTH-E007"))
+            ).andExpect(status().isSeeOther)
+            .andExpect(header().string(HttpHeaders.LOCATION, "$RESULT_URL&appleLogin=failed"))
+            .andExpect(header().doesNotExist(HttpHeaders.SET_COOKIE))
     }
 
     @Test
@@ -127,8 +128,8 @@ class AppleLoginIntegrationTest {
                     .cookie(Cookie(STATE_COOKIE_NAME, "state-from-another-browser"))
                     .formField("state", attempt.id)
                     .formField("code", "apple-code"),
-            ).andExpect(status().isUnauthorized)
-            .andExpect(jsonPath("$.code").value("AUTH-E007"))
+            ).andExpect(status().isSeeOther)
+            .andExpect(header().string(HttpHeaders.LOCATION, "$RESULT_URL&appleLogin=failed"))
             .andExpect(header().doesNotExist(HttpHeaders.SET_COOKIE))
 
         verifyNoInteractions(tokenClient)
@@ -151,8 +152,38 @@ class AppleLoginIntegrationTest {
             .andExpect(cookie().doesNotExist(STATE_COOKIE_NAME))
             .andExpect(cookie().doesNotExist("refresh_token"))
 
-        assertFailsWith<BusinessException> { attemptRepository.consume(attempt.id, AppleLoginPlatform.WEB) }
+        mockMvc
+            .perform(
+                post(APPLE_WEB_CALLBACK_PATH)
+                    .secure(true)
+                    .header(HttpHeaders.ORIGIN, "null")
+                    .cookie(Cookie(STATE_COOKIE_NAME, attempt.id))
+                    .formField("state", attempt.id)
+                    .formField("error", "user_cancelled_authorize"),
+            ).andExpect(status().isSeeOther)
+            .andExpect(header().string(HttpHeaders.LOCATION, "$RESULT_URL&appleLogin=failed"))
+            .andExpect(header().doesNotExist(HttpHeaders.SET_COOKIE))
+
         verifyNoInteractions(tokenClient)
+    }
+
+    @Test
+    fun `웹 로그인 처리 중 서버 오류가 발생하면 세션 없이 실패 페이지로 이동한다`() {
+        val attempt = attemptRepository.create(AppleLoginPlatform.WEB)
+        `when`(tokenClient.exchangeAndVerify(AppleLoginPlatform.WEB, "apple-code", attempt.nonce))
+            .thenThrow(IllegalStateException("Apple 웹 로그인 처리 실패"))
+
+        mockMvc
+            .perform(
+                post(APPLE_WEB_CALLBACK_PATH)
+                    .secure(true)
+                    .header(HttpHeaders.ORIGIN, APPLE_ORIGIN)
+                    .cookie(Cookie(STATE_COOKIE_NAME, attempt.id))
+                    .formField("state", attempt.id)
+                    .formField("code", "apple-code"),
+            ).andExpect(status().isSeeOther)
+            .andExpect(header().string(HttpHeaders.LOCATION, "$RESULT_URL&appleLogin=failed"))
+            .andExpect(header().doesNotExist(HttpHeaders.SET_COOKIE))
     }
 
     private fun startWebLogin(): MockHttpServletResponse =

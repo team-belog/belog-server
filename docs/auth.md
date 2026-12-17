@@ -31,11 +31,15 @@
 
 로그인 시도는 5분 동안 유효합니다. 만료되거나 사용된 뒤에는 시작 API를 다시 호출합니다. 신규 가입 시 이메일이 없으면 `400 USER-E014`, 로그인 시도·인가 코드·ID Token이 유효하지 않으면 각각 `401 AUTH-E007`, `401 AUTH-E008`, `401 AUTH-E009`를 반환합니다. Apple 인증 서버의 통신 또는 응답 오류에는 `502 AUTH-E010`을 반환합니다.
 
+iOS 앱은 로그인 응답의 `refresh_token` 쿠키를 URLSession의 쿠키 저장소에 보관하고 재발급과 로그아웃 요청에 사용합니다. 두 요청에는 서버의 CORS 허용 목록에 등록된 `Origin` 헤더를 명시합니다. 예를 들어 `https://belog.co.kr`이 허용되어 있으면 `URLRequest.setValue("https://belog.co.kr", forHTTPHeaderField: "Origin")`을 사용합니다. Access Token이 만료되면 Authorization 헤더 없이 `POST /api/v1/auth/refresh`를 호출하고 응답의 새 Access Token 및 회전된 Refresh Token 쿠키를 사용합니다.
+
+Apple 로그인 시작과 완료 POST는 기존 Authorization 헤더의 유효기간에 관계없이 Apple 인증 요청으로 처리됩니다.
+
 #### 웹 API
 
 1. FE는 [AppleWebAuthController](../src/main/kotlin/org/com/belog/auth/controller/AppleWebAuthController.kt)의 `POST /api/v1/auth/apple/web/start`를 HTML 폼으로 탐색합니다. 서버는 해당 브라우저에 5분짜리 로그인 시도 쿠키를 설정하고, `state`와 `nonce`를 포함해 Apple 인증 페이지로 `303 See Other`를 반환합니다.
-2. Apple은 `POST /api/v1/auth/apple/web/callback`에 `state`와 `code` 또는 `error`를 `application/x-www-form-urlencoded`로 보냅니다. 서버는 브라우저 쿠키와 `state`를 비교하고 로그인 시도를 한 번만 소비합니다. 만료·재사용·불일치 시도는 `401 AUTH-E007`로 거부합니다.
-3. 로그인 성공 시 서버는 HttpOnly `refresh_token` 쿠키를 발급하고 프런트엔드 결과 페이지로 `303 See Other`를 반환합니다. 결과 URL에는 `appleLogin=success`, `cancelled`, `failed` 중 하나가 들어갑니다. FE는 성공 시 쿠키를 포함해 `POST /api/v1/auth/refresh`를 호출하고 응답 본문에서 Access Token과 온보딩 여부를 읽습니다.
+2. Apple은 `POST /api/v1/auth/apple/web/callback`에 `state`와 `code` 또는 `error`를 `application/x-www-form-urlencoded`로 보냅니다. 서버는 인가 코드를 교환하기 전에 브라우저 쿠키와 `state`를 비교하고 로그인 시도를 한 번만 소비합니다.
+3. 서버는 프런트엔드 결과 페이지로 `303 See Other`를 반환합니다. 결과 URL에는 `appleLogin=success`, `cancelled`, `failed` 중 하나가 들어갑니다. 만료·재사용·불일치 및 인증 처리 실패에는 `failed`를 반환합니다. FE는 성공 시 발급된 HttpOnly `refresh_token` 쿠키를 포함해 `POST /api/v1/auth/refresh`를 호출하고 응답 본문에서 Access Token과 온보딩 여부를 읽습니다.
 
 웹 시작·콜백은 같은 HTTPS API 호스트에서 제공해야 합니다. 로그인 시도 쿠키에는 Apple의 교차 사이트 폼 제출에서 사용할 수 있도록 `SameSite=None`과 `Secure`가 적용됩니다. 로그인 시도는 DB에서 소비하고 브라우저 쿠키는 5분의 유효기간으로 만료시킵니다. 콜백 처리 중 다른 탭에서 시작한 새 로그인 시도의 쿠키를 보존하기 위해 콜백 응답에서는 로그인 시도 쿠키를 삭제하지 않습니다.
 

@@ -64,7 +64,7 @@ class AppleIosAuthControllerTest {
     }
 
     @Test
-    fun `인증 헤더 없이 Apple 인가 코드를 제출하면 서비스 토큰을 발급한다`() {
+    fun `이전 Access Token이 포함되어도 Apple 인가 코드로 서비스 토큰을 발급한다`() {
         `when`(jwtProperties.refreshCookieSecure).thenReturn(true)
         `when`(jwtProperties.refreshCookieSameSite).thenReturn("Lax")
         val tokens = AuthTokens("access-token", "refresh-token", Duration.ofMinutes(30), Duration.ofDays(14))
@@ -72,7 +72,7 @@ class AppleIosAuthControllerTest {
             .thenReturn(SocialLoginResult(tokens = tokens, onboardingRequired = true))
 
         mockMvc
-            .perform(loginRequest())
+            .perform(loginRequest().header(HttpHeaders.AUTHORIZATION, "Bearer expired-access-token"))
             .andExpect(status().isOk)
             .andExpect(jsonPath("$.code").value("AUTH-S004"))
             .andExpect(jsonPath("$.data.accessToken").value("access-token"))
@@ -85,6 +85,8 @@ class AppleIosAuthControllerTest {
             .andExpect(cookie().secure("refresh_token", true))
             .andExpect(cookie().path("refresh_token", "/api/v1/auth"))
             .andExpect(cookie().maxAge("refresh_token", 1_209_600))
+
+        verifyNoInteractions(jwtDecoder)
     }
 
     @Test

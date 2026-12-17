@@ -12,6 +12,7 @@ import org.com.belog.auth.domain.AppleLoginAttempt
 import org.com.belog.auth.domain.AppleLoginPlatform
 import org.com.belog.auth.service.AppleAuthenticationService
 import org.com.belog.global.error.BusinessException
+import org.slf4j.LoggerFactory
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.http.CacheControl
 import org.springframework.http.HttpHeaders
@@ -59,34 +60,32 @@ class AppleWebAuthController(
     override fun completeWebLogin(
         @CookieValue(name = STATE_COOKIE_NAME, required = false) browserState: String?,
         @ModelAttribute form: AppleWebCallbackForm,
-    ): ResponseEntity<Void> {
-        val (state, code, error) = form
-        if (state.isNullOrBlank() || state != browserState) {
-            throw BusinessException(AuthErrorCode.INVALID_APPLE_LOGIN_ATTEMPT)
-        }
-        if (code.isNullOrBlank() == error.isNullOrBlank()) {
-            throw BusinessException(AuthErrorCode.INVALID_APPLE_AUTHORIZATION_CODE)
-        }
-        if (code.isNullOrBlank()) {
-            appleAuthenticationService.cancel(AppleLoginPlatform.WEB, state)
-            return redirectToFrontend(if (error == APPLE_LOGIN_CANCELLED) "cancelled" else "failed").build()
-        }
-
-        val result =
-            try {
-                appleAuthenticationService.login(AppleLoginPlatform.WEB, state, code)
-            } catch (exception: BusinessException) {
-                if (exception.errorCode == AuthErrorCode.INVALID_APPLE_LOGIN_ATTEMPT) {
-                    throw exception
-                }
-                return redirectToFrontend("failed").build()
+    ): ResponseEntity<Void> =
+        try {
+            val (state, code, error) = form
+            if (state.isNullOrBlank() || state != browserState) {
+                throw BusinessException(AuthErrorCode.INVALID_APPLE_LOGIN_ATTEMPT)
             }
-        val refreshCookie = jwtProperties.refreshTokenCookie(result.tokens.refreshToken, result.tokens.refreshTokenExpiration)
-
-        return redirectToFrontend("success")
-            .header(HttpHeaders.SET_COOKIE, refreshCookie.toString())
-            .build()
-    }
+            if (code.isNullOrBlank() == error.isNullOrBlank()) {
+                throw BusinessException(AuthErrorCode.INVALID_APPLE_AUTHORIZATION_CODE)
+            }
+            if (code.isNullOrBlank()) {
+                appleAuthenticationService.cancel(AppleLoginPlatform.WEB, state)
+                redirectToFrontend(if (error == APPLE_LOGIN_CANCELLED) "cancelled" else "failed").build()
+            } else {
+                val result = appleAuthenticationService.login(AppleLoginPlatform.WEB, state, code)
+                val refreshCookie = jwtProperties.refreshTokenCookie(result.tokens.refreshToken, result.tokens.refreshTokenExpiration)
+                redirectToFrontend("success")
+                    .header(HttpHeaders.SET_COOKIE, refreshCookie.toString())
+                    .build()
+            }
+        } catch (exception: BusinessException) {
+            log.warn("Apple web callback rejected: code={}", exception.errorCode.code)
+            redirectToFrontend("failed").build()
+        } catch (exception: RuntimeException) {
+            log.error("Unexpected Apple web callback failure", exception)
+            redirectToFrontend("failed").build()
+        }
 
     private fun redirectToFrontend(result: String): ResponseEntity.BodyBuilder {
         val location =
@@ -115,6 +114,7 @@ class AppleWebAuthController(
             .build()
 
     companion object {
+        private val log = LoggerFactory.getLogger(AppleWebAuthController::class.java)
         private const val STATE_COOKIE_NAME = "__Host-belog_apple_state"
         private const val APPLE_LOGIN_CANCELLED = "user_cancelled_authorize"
     }

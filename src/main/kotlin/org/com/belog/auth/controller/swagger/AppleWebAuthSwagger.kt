@@ -50,13 +50,12 @@ interface AppleWebAuthSwagger {
         value = [
             ApiResponse(
                 responseCode = "303",
-                description = "프런트엔드 결과 페이지로 이동. 성공 시 HttpOnly Refresh Token 쿠키 발급",
+                description = "프런트엔드 결과 페이지로 이동(success, cancelled, failed). 성공 시 HttpOnly Refresh Token 쿠키 발급",
                 headers = [
                     Header(name = "Location", description = "프런트엔드 결과 URL", schema = Schema(type = "string")),
                     Header(name = "Set-Cookie", description = "성공 시 발급하는 세션 쿠키", schema = Schema(type = "string")),
                 ],
             ),
-            ApiResponse(responseCode = "401", description = "유효하지 않은 state 또는 콜백 입력"),
             ApiResponse(responseCode = "415", ref = CommonOpenApiResponse.UNSUPPORTED_MEDIA_TYPE),
         ],
     )
