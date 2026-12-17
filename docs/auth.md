@@ -37,7 +37,12 @@
 2. Apple은 `POST /api/v1/auth/apple/web/callback`에 `state`와 `code` 또는 `error`를 `application/x-www-form-urlencoded`로 보냅니다. 서버는 브라우저 쿠키와 `state`를 비교하고 로그인 시도를 한 번만 소비합니다. 만료·재사용·불일치 시도는 `401 AUTH-E007`로 거부합니다.
 3. 로그인 성공 시 서버는 HttpOnly `refresh_token` 쿠키를 발급하고 프런트엔드 결과 페이지로 `303 See Other`를 반환합니다. 결과 URL에는 `appleLogin=success`, `cancelled`, `failed` 중 하나가 들어갑니다. FE는 성공 시 쿠키를 포함해 `POST /api/v1/auth/refresh`를 호출하고 응답 본문에서 Access Token과 온보딩 여부를 읽습니다.
 
-웹 시작·콜백은 같은 HTTPS API 호스트에서 제공해야 합니다. 로그인 시도 쿠키에는 Apple의 교차 사이트 폼 제출에서 사용할 수 있도록 `SameSite=None`과 `Secure`가 적용됩니다. FE는 API 쿠키를 보낼 수 있는 출처에서 재발급을 요청해야 합니다. FE와 API의 출처가 다르면 서버의 CORS 허용 목록에 FE 출처를 포함하고, 재발급 요청에서 `credentials: "include"`를 지정합니다.
+웹 시작·콜백은 같은 HTTPS API 호스트에서 제공해야 합니다. 로그인 시도 쿠키에는 Apple의 교차 사이트 폼 제출에서 사용할 수 있도록 `SameSite=None`과 `Secure`가 적용됩니다. 로그인 시도는 DB에서 소비하고 브라우저 쿠키는 5분의 유효기간으로 만료시킵니다. 콜백 처리 중 다른 탭에서 시작한 새 로그인 시도의 쿠키를 보존하기 위해 콜백 응답에서는 로그인 시도 쿠키를 삭제하지 않습니다.
+
+FE와 API의 출처가 다르면 서버의 CORS 허용 목록에 FE 출처를 포함하고, 재발급 요청에서 `credentials: "include"`를 지정합니다.
+
+- `https://belog.co.kr`과 `https://api.belog.co.kr`처럼 같은 사이트의 다른 출처에서는 `SameSite=Lax` 쿠키로 재발급할 수 있습니다.
+- 서로 다른 사이트에서 FE와 API를 제공하면 Refresh Token 쿠키에 `SameSite=None`과 `Secure`가 필요합니다. 브라우저의 교차 사이트 쿠키 정책에 따라 전송이 제한될 수도 있습니다. 교차 사이트 구성에서는 실효 설정인 `auth.jwt.refresh-cookie-same-site=None`, `auth.jwt.refresh-cookie-secure=true`를 확인합니다. 개발 프로필은 `None`과 `true`, 운영 프로필은 `Lax`와 `true`를 명시하므로 운영 환경에서 교차 사이트 구성을 사용하려면 운영 프로필의 재정의까지 변경해야 합니다.
 
 #### 서버 설정 및 검증
 
@@ -45,6 +50,12 @@
 - `APPLE_TEAM_ID`, `APPLE_KEY_ID`, `APPLE_PRIVATE_KEY_BASE64`를 환경에서 주입합니다. 개인 키 값에는 `.p8` 파일의 PEM 시작·끝 줄과 줄바꿈을 제외한 Base64 본문을 넣습니다. 서버는 플랫폼의 client ID를 대상으로 유효기간 5분의 client secret을 서명합니다.
 - [AppleAuthenticationService](../src/main/kotlin/org/com/belog/auth/service/AppleAuthenticationService.kt)는 플랫폼과 nonce를 5분짜리 MySQL 로그인 시도에 저장하고 인가 코드 교환 전에 한 번만 소비합니다. 실패한 시도는 새로 시작합니다. [AppleTokenClient](../src/main/kotlin/org/com/belog/auth/infrastructure/AppleTokenClient.kt)는 Apple 공개키로 서명을 확인하고 발급자, 플랫폼별 대상, 만료 시각, 사용자 식별자, nonce를 검증합니다.
 - 검증에 성공하면 Apple 사용자 식별자(`sub`)로 계정을 조회합니다. 기존 계정은 이메일 없이도 로그인할 수 있고 신규 가입에는 확인된 이메일이 필요합니다.
+
+#### 배포 및 롤백
+
+1. Apple 로그인을 최초 배포할 때 `APPLE_AUTH_ENABLED=false`로 배포하고 Google 로그인과 토큰 재발급을 확인합니다. 이 버전은 `SocialProvider.APPLE` 값을 읽을 수 있으며 V32 마이그레이션을 포함합니다.
+2. Apple 로그인 활성화 전에 이 버전의 배포 가능한 이미지 digest를 복구 대상으로 확보합니다. Apple 설정을 적용하고 `APPLE_AUTH_ENABLED=true`로 배포한 뒤 실제 계정으로 로그인과 재발급을 검증합니다.
+3. Apple 계정이 생성된 뒤 장애가 발생하면 Apple 인증을 비활성화하거나 `APPLE` 값을 읽을 수 있는 복구 이미지로 되돌립니다. Apple 계정 데이터는 보존합니다. 이전 Google 전용 서버에는 `APPLE` enum 값이 없어 기존 Apple 계정 조회와 인증에서 오류가 발생할 수 있습니다.
 
 ### 공통 토큰 발급·재발급 및 로그아웃
 

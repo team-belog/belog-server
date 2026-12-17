@@ -89,7 +89,7 @@ class AppleLoginIntegrationTest {
                         .formField("code", "apple-code"),
                 ).andExpect(status().isSeeOther)
                 .andExpect(header().string(HttpHeaders.LOCATION, "$RESULT_URL&appleLogin=success"))
-                .andExpect(cookie().maxAge(STATE_COOKIE_NAME, 0))
+                .andExpect(cookie().doesNotExist(STATE_COOKIE_NAME))
                 .andExpect(cookie().httpOnly("refresh_token", true))
                 .andReturn()
                 .response
@@ -148,7 +148,7 @@ class AppleLoginIntegrationTest {
                     .formField("error", "user_cancelled_authorize"),
             ).andExpect(status().isSeeOther)
             .andExpect(header().string(HttpHeaders.LOCATION, "$RESULT_URL&appleLogin=cancelled"))
-            .andExpect(cookie().maxAge(STATE_COOKIE_NAME, 0))
+            .andExpect(cookie().doesNotExist(STATE_COOKIE_NAME))
             .andExpect(cookie().doesNotExist("refresh_token"))
 
         assertFailsWith<BusinessException> { attemptRepository.consume(attempt.id, AppleLoginPlatform.WEB) }

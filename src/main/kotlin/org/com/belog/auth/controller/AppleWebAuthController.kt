@@ -25,7 +25,6 @@ import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.RestController
 import org.springframework.web.util.UriComponentsBuilder
 import java.net.URI
-import java.time.Duration
 
 @RestController
 @ConditionalOnProperty(prefix = "auth.apple", name = ["enabled"], havingValue = "true")
@@ -52,7 +51,7 @@ class AppleWebAuthController(
                 .toUri()
 
         return redirect(authorizationUri)
-            .header(HttpHeaders.SET_COOKIE, stateCookie(attempt.id, AppleLoginAttempt.TTL).toString())
+            .header(HttpHeaders.SET_COOKIE, stateCookie(attempt.id).toString())
             .build()
     }
 
@@ -97,7 +96,6 @@ class AppleWebAuthController(
                 .build(true)
                 .toUri()
         return redirect(location)
-            .header(HttpHeaders.SET_COOKIE, stateCookie("", Duration.ZERO).toString())
     }
 
     private fun redirect(location: URI): ResponseEntity.BodyBuilder =
@@ -106,17 +104,14 @@ class AppleWebAuthController(
             .location(location)
             .cacheControl(CacheControl.noStore())
 
-    private fun stateCookie(
-        value: String,
-        maxAge: Duration,
-    ): ResponseCookie =
+    private fun stateCookie(value: String): ResponseCookie =
         ResponseCookie
             .from(STATE_COOKIE_NAME, value)
             .httpOnly(true)
             .secure(true)
             .sameSite("None")
             .path("/")
-            .maxAge(maxAge)
+            .maxAge(AppleLoginAttempt.TTL)
             .build()
 
     companion object {
