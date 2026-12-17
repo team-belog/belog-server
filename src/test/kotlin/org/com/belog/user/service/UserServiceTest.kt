@@ -78,6 +78,17 @@ class UserServiceTest {
     }
 
     @Test
+    fun `이메일과 소셜 식별자가 같아도 제공자가 다르면 별도 사용자를 생성한다`() {
+        val providerUserId = "shared-subject"
+        val email = "user@example.com"
+        val googleUser = userService.findOrCreateSocialUser(SocialProvider.GOOGLE, providerUserId, email)
+        val appleUser = userService.findOrCreateSocialUser(SocialProvider.APPLE, providerUserId, email)
+
+        assertNotEquals(googleUser.userId, appleUser.userId)
+        assertEquals(2, userRepository.count())
+    }
+
+    @Test
     fun `동일한 소셜 사용자의 동시 최초 로그인은 모두 성공하고 한 명만 생성한다`() {
         val executor = Executors.newFixedThreadPool(CONCURRENT_LOGIN_COUNT)
         val startSignal = CountDownLatch(1)

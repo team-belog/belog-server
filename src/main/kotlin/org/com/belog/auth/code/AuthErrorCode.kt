@@ -14,4 +14,8 @@ enum class AuthErrorCode(
     INVALID_GOOGLE_REDIRECT_URI(HttpStatus.BAD_REQUEST, "AUTH-E004", "허용되지 않은 Google 리디렉션 URI입니다."),
     INVALID_REFRESH_TOKEN(HttpStatus.UNAUTHORIZED, "AUTH-E005", "유효하지 않거나 만료된 Refresh Token입니다."),
     INVALID_REQUEST_ORIGIN(HttpStatus.FORBIDDEN, "AUTH-E006", "허용되지 않은 요청 출처입니다."),
+    INVALID_APPLE_LOGIN_ATTEMPT(HttpStatus.UNAUTHORIZED, "AUTH-E007", "유효하지 않거나 만료된 Apple 로그인 요청입니다."),
+    INVALID_APPLE_AUTHORIZATION_CODE(HttpStatus.UNAUTHORIZED, "AUTH-E008", "유효하지 않은 Apple 인가 코드입니다."),
+    INVALID_APPLE_ID_TOKEN(HttpStatus.UNAUTHORIZED, "AUTH-E009", "유효하지 않은 Apple 인증 정보입니다."),
+    APPLE_AUTH_SERVER_ERROR(HttpStatus.BAD_GATEWAY, "AUTH-E010", "Apple 인증 서버에서 정상 응답을 받지 못했습니다."),
 }

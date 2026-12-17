@@ -21,4 +21,5 @@ enum class UserErrorCode(
     ALREADY_WITHDRAWN(HttpStatus.CONFLICT, "USER-E011", "이미 탈퇴한 사용자입니다."),
     WITHDRAWAL_CONFLICT(HttpStatus.CONFLICT, "USER-E012", "탈퇴 처리 중 충돌이 발생했습니다. 잠시 후 다시 시도해 주세요."),
     PROFILE_IMAGE_VERIFICATION_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "USER-E013", "업로드된 프로필 이미지를 확인할 수 없습니다. 잠시 후 다시 시도해 주세요."),
+    SOCIAL_SIGNUP_EMAIL_REQUIRED(HttpStatus.BAD_REQUEST, "USER-E014", "소셜 계정 가입에 이메일이 필요합니다."),
 }

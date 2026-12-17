@@ -7,29 +7,30 @@ import org.com.belog.auth.controller.dto.GoogleLoginRequest
 import org.com.belog.auth.controller.dto.GoogleLoginResponse
 import org.com.belog.auth.controller.dto.TokenReissueResponse
 import org.com.belog.auth.controller.swagger.AuthSwagger
-import org.com.belog.auth.domain.AuthTokens
 import org.com.belog.auth.service.AuthService
+import org.com.belog.auth.service.GoogleAuthenticationService
 import org.com.belog.global.response.CommonResponse
 import org.springframework.http.HttpHeaders
-import org.springframework.http.ResponseCookie
 import org.springframework.http.ResponseEntity
 import org.springframework.web.bind.annotation.CookieValue
 import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.RequestBody
 import org.springframework.web.bind.annotation.RequestMapping
 import org.springframework.web.bind.annotation.RestController
+import java.time.Duration
 
 @RestController
 @RequestMapping("/api/v1/auth")
 class AuthController(
     private val authService: AuthService,
+    private val googleAuthenticationService: GoogleAuthenticationService,
     private val jwtProperties: JwtProperties,
 ) : AuthSwagger {
     @PostMapping("/google")
     override fun loginWithGoogle(
         @Valid @RequestBody request: GoogleLoginRequest,
     ): ResponseEntity<CommonResponse<GoogleLoginResponse>> {
-        val result = authService.loginWithGoogle(request.authorizationCode, request.redirectUri)
+        val result = googleAuthenticationService.login(request.authorizationCode, request.redirectUri)
         val response =
             GoogleLoginResponse(
                 accessToken = result.tokens.accessToken,
@@ -37,7 +38,7 @@ class AuthController(
                 onboardingRequired = result.onboardingRequired,
                 socialProfileImageUrl = result.socialProfileImageUrl,
             )
-        val refreshTokenCookie = createRefreshTokenCookie(result.tokens)
+        val refreshTokenCookie = jwtProperties.refreshTokenCookie(result.tokens.refreshToken, result.tokens.refreshTokenExpiration)
 
         return ResponseEntity
             .status(AuthSuccessCode.GOOGLE_LOGIN_SUCCESS.status)
@@ -56,10 +57,11 @@ class AuthController(
                 expiresIn = result.tokens.accessTokenExpiration.seconds,
                 onboardingRequired = result.onboardingRequired,
             )
+        val refreshTokenCookie = jwtProperties.refreshTokenCookie(result.tokens.refreshToken, result.tokens.refreshTokenExpiration)
 
         return ResponseEntity
             .status(AuthSuccessCode.TOKEN_REISSUE_SUCCESS.status)
-            .header(HttpHeaders.SET_COOKIE, createRefreshTokenCookie(result.tokens).toString())
+            .header(HttpHeaders.SET_COOKIE, refreshTokenCookie.toString())
             .body(CommonResponse.success(AuthSuccessCode.TOKEN_REISSUE_SUCCESS, response))
     }
 
@@ -73,32 +75,7 @@ class AuthController(
 
         return ResponseEntity
             .noContent()
-            .header(HttpHeaders.SET_COOKIE, createExpiredRefreshTokenCookie().toString())
+            .header(HttpHeaders.SET_COOKIE, jwtProperties.refreshTokenCookie("", Duration.ZERO).toString())
             .build()
-    }
-
-    private fun createRefreshTokenCookie(tokens: AuthTokens): ResponseCookie =
-        ResponseCookie
-            .from(REFRESH_TOKEN_COOKIE_NAME, tokens.refreshToken)
-            .httpOnly(true)
-            .secure(jwtProperties.refreshCookieSecure)
-            .sameSite(jwtProperties.refreshCookieSameSite)
-            .path(REFRESH_TOKEN_COOKIE_PATH)
-            .maxAge(tokens.refreshTokenExpiration)
-            .build()
-
-    private fun createExpiredRefreshTokenCookie(): ResponseCookie =
-        ResponseCookie
-            .from(REFRESH_TOKEN_COOKIE_NAME, "")
-            .httpOnly(true)
-            .secure(jwtProperties.refreshCookieSecure)
-            .sameSite(jwtProperties.refreshCookieSameSite)
-            .path(REFRESH_TOKEN_COOKIE_PATH)
-            .maxAge(0)
-            .build()
-
-    companion object {
-        private const val REFRESH_TOKEN_COOKIE_NAME = "refresh_token"
-        private const val REFRESH_TOKEN_COOKIE_PATH = "/api/v1/auth"
     }
 }

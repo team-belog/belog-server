@@ -200,7 +200,7 @@ class UserService(
     fun findOrCreateSocialUser(
         provider: SocialProvider,
         providerUserId: String,
-        email: String,
+        email: String?,
         socialProfileImageUrl: String? = null,
     ): SocialUserResult {
         val activeUser = findActiveSocialUserForUpdate(provider, providerUserId)
@@ -212,6 +212,10 @@ class UserService(
                 onboardingRequired = !activeUser.isOnboardingCompleted,
                 socialProfileImageUrl = activeUser.socialProfileImageUrl,
             )
+        }
+
+        if (email.isNullOrBlank()) {
+            throw BusinessException(UserErrorCode.SOCIAL_SIGNUP_EMAIL_REQUIRED)
         }
 
         val upsertResult =

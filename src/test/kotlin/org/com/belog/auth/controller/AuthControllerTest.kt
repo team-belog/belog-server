@@ -5,9 +5,10 @@ import org.com.belog.auth.code.AuthErrorCode
 import org.com.belog.auth.config.JwtProperties
 import org.com.belog.auth.config.RefreshTokenOriginInterceptor
 import org.com.belog.auth.domain.AuthTokens
-import org.com.belog.auth.domain.GoogleLoginResult
+import org.com.belog.auth.domain.SocialLoginResult
 import org.com.belog.auth.domain.TokenReissueResult
 import org.com.belog.auth.service.AuthService
+import org.com.belog.auth.service.GoogleAuthenticationService
 import org.com.belog.global.config.WebConfig
 import org.com.belog.global.error.BusinessException
 import org.junit.jupiter.api.Test
@@ -41,6 +42,9 @@ class AuthControllerTest {
     private lateinit var authService: AuthService
 
     @MockitoBean
+    private lateinit var googleAuthenticationService: GoogleAuthenticationService
+
+    @MockitoBean
     private lateinit var jwtProperties: JwtProperties
 
     @Test
@@ -48,12 +52,12 @@ class AuthControllerTest {
         `when`(jwtProperties.refreshCookieSecure).thenReturn(false)
         `when`(jwtProperties.refreshCookieSameSite).thenReturn("Lax")
         `when`(
-            authService.loginWithGoogle(
+            googleAuthenticationService.login(
                 "google-authorization-code",
                 "http://localhost:3000/oauth/google/callback",
             ),
         ).thenReturn(
-            GoogleLoginResult(
+            SocialLoginResult(
                 tokens =
                     AuthTokens(
                         accessToken = "access-token",
