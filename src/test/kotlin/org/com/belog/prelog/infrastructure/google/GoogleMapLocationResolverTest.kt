@@ -19,13 +19,13 @@ import kotlin.test.assertNull
 
 class GoogleMapLocationResolverTest {
     @Test
-    fun `Places 조회에 성공하면 장소 ID와 주소와 좌표를 사용한다`() {
+    fun `장소 ID 조회에서 한국어 주소를 요청하고 장소 정보와 좌표를 사용한다`() {
         val restClientBuilder = RestClient.builder().baseUrl("https://places.googleapis.com")
         val server = MockRestServiceServer.bindTo(restClientBuilder).build()
         val placesClient = GooglePlacesClient(restClientBuilder.build(), properties("test-api-key"))
         val resolver = resolver(placesClient)
         server
-            .expect(requestTo("https://places.googleapis.com/v1/places/test-place-id"))
+            .expect(requestTo("https://places.googleapis.com/v1/places/test-place-id?languageCode=ko&regionCode=KR"))
             .andRespond(
                 withSuccess(
                     """{"id":"test-place-id","displayName":{"text":"카페"},"formattedAddress":"서울특별시 종로구","location":{"latitude":37.57,"longitude":126.98}}""",
@@ -55,6 +55,8 @@ class GoogleMapLocationResolverTest {
         server
             .expect(requestTo("https://places.googleapis.com/v1/places:searchText"))
             .andExpect(jsonPath("$.textQuery").value("서울특별시 서초구 반포동 734-26 복태포차 1층"))
+            .andExpect(jsonPath("$.languageCode").value("ko"))
+            .andExpect(jsonPath("$.regionCode").value("KR"))
             .andRespond(
                 withSuccess(
                     """{"places":[{"id":"test-place-id","displayName":{"text":"복태포차"},"formattedAddress":"서울특별시 서초구 반포동 734-26","location":{"latitude":37.50,"longitude":127.00}}]}""",
@@ -73,6 +75,7 @@ class GoogleMapLocationResolverTest {
 
         assertEquals("test-place-id", result.location.externalPlaceId)
         assertEquals("복태포차", result.location.placeName)
+        assertEquals("서울특별시 서초구 반포동 734-26", result.location.address)
         assertEquals(BigDecimal("37.5000000"), result.location.latitude)
         assertEquals(BigDecimal("127.0000000"), result.location.longitude)
         server.verify()

@@ -24,6 +24,8 @@ class GooglePlacesClient(
                 .uri { uriBuilder ->
                     uriBuilder
                         .pathSegment("v1", "places", placeId)
+                        .queryParam("languageCode", LANGUAGE_CODE)
+                        .queryParam("regionCode", REGION_CODE)
                         .build()
                 }.header("X-Goog-Api-Key", properties.apiKey)
                 .header("X-Goog-FieldMask", "id,displayName,formattedAddress,location")
@@ -46,8 +48,8 @@ class GooglePlacesClient(
         val request =
             GooglePlaceTextSearchRequest(
                 textQuery = placeName,
-                languageCode = "ko",
-                regionCode = "KR",
+                languageCode = LANGUAGE_CODE,
+                regionCode = REGION_CODE,
                 maxResultCount = 1,
                 locationBias = coordinates?.toLocationBias(),
             )
@@ -96,6 +98,8 @@ class GooglePlacesClient(
         )
 
     companion object {
+        private const val LANGUAGE_CODE = "ko"
+        private const val REGION_CODE = "KR"
         private const val LOCATION_BIAS_RADIUS_METERS = 100.0
     }
 }
