@@ -13,9 +13,11 @@ import org.com.belog.user.domain.User
 import org.com.belog.user.infrastructure.ProfileImageStorage
 import org.com.belog.user.repository.UserRepository
 import org.com.belog.user.service.command.ProfileImageChange
+import org.com.belog.user.service.event.UserSignedUpEvent
 import org.com.belog.user.service.result.SocialUserResult
 import org.com.belog.user.service.result.UserProfileResult
 import org.hibernate.exception.ConstraintViolationException
+import org.springframework.context.ApplicationEventPublisher
 import org.springframework.dao.DataIntegrityViolationException
 import org.springframework.stereotype.Service
 import org.springframework.transaction.PlatformTransactionManager
@@ -30,6 +32,7 @@ class UserService(
     private val profileImageStorage: ProfileImageStorage,
     transactionManager: PlatformTransactionManager,
     private val clock: Clock,
+    private val eventPublisher: ApplicationEventPublisher,
 ) {
     private val transactionTemplate = TransactionTemplate(transactionManager)
 
@@ -184,16 +187,24 @@ class UserService(
             throw BusinessException(UserErrorCode.NICKNAME_ALREADY_EXISTS)
         }
 
+        val completedAt = Instant.now(clock)
         user.completeOnboarding(
             profileImageObjectKey = profileImageObjectKey,
             nickname = normalizedNickname,
             lastName = lastName,
             firstName = firstName,
             bankAccount = bankAccount,
-            completedAt = Instant.now(clock),
+            completedAt = completedAt,
         )
 
         flushUser(user)
+        eventPublisher.publishEvent(
+            UserSignedUpEvent(
+                userId = userId,
+                provider = user.provider,
+                signedUpAt = completedAt,
+            ),
+        )
     }
 
     @Transactional
