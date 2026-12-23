@@ -13,6 +13,27 @@
 - [NotificationOutboxWorker](../src/main/kotlin/org/com/belog/notification/worker/NotificationOutboxWorker.kt)는 오래 처리 중이던 항목을 대기로 되돌린 뒤 발송 대기 항목을 가져옵니다. [NotificationOutboxRepositoryCustomImpl](../src/main/kotlin/org/com/belog/notification/repository/NotificationOutboxRepositoryCustomImpl.kt)은 `FOR UPDATE SKIP LOCKED`로 여러 워커가 같은 항목을 동시에 가져가지 않도록 합니다.
 - [NotificationOutboxProcessingService](../src/main/kotlin/org/com/belog/notification/service/NotificationOutboxProcessingService.kt)에서 수신자가 비활성 상태이거나 푸시를 껐거나 활성 기기가 없으면 발송을 건너뜁니다. 한 기기라도 성공하면 발송 성공으로 기록하고, 성공 없이 재시도 가능한 실패가 있으면 시도 한도 안에서 대기 시간을 늘려 다시 시도합니다. 무효 토큰은 비활성화합니다.
 
+## 발송 실패 원인 확인
+
+[FirebasePushNotificationSender](../src/main/kotlin/org/com/belog/notification/infrastructure/FirebasePushNotificationSender.kt)는 토큰별 발송 실패를 구조화 로그로 남깁니다. 재시도하지 않는 실패(`PERMANENT_FAILURE`)는 `ERROR`, 무효 토큰과 재시도 가능한 실패는 `WARN`으로 기록합니다. FCM 토큰은 기록하지 않습니다.
+
+Grafana Explore에서 Loki 데이터 소스를 선택하고 다음 쿼리로 조회합니다.
+
+```logql
+{service_name="belog", env="prod"} |= "FCM push send failed" | json
+```
+
+| 필드 | 내용 |
+| --- | --- |
+| `notification_id` | 알림 ID. `notification_outbox.notification_id`와 대조할 수 있습니다. |
+| `push_outcome` | 서버의 발송 결과 분류 |
+| `fcm_messaging_error_code` | FCM 전용 에러 코드. 응답에 없으면 `UNKNOWN`입니다. |
+| `fcm_error_code` | Firebase 공통 에러 코드 |
+| `fcm_http_status` | FCM 응답의 HTTP 상태 코드. 응답을 받지 못했으면 `UNKNOWN`입니다. |
+| `fcm_error_message` | FCM 예외 메시지 |
+
+`SENDER_ID_MISMATCH`는 토큰을 발급한 Firebase 프로젝트와 서버의 프로젝트가 다르다는 뜻입니다. 서버 설정 오류로도 발생할 수 있어 해당 토큰을 자동으로 비활성화하지 않습니다.
+
 ## 검증 경로
 
 - [NotificationServiceIntegrationTest](../src/test/kotlin/org/com/belog/notification/service/NotificationServiceIntegrationTest.kt)에서 앱 내 알림 저장, 읽음 처리, 중복 방지와 Outbox 생성을 확인합니다.
