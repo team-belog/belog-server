@@ -8,6 +8,7 @@ import jakarta.validation.Valid
 import jakarta.validation.constraints.Min
 import jakarta.validation.constraints.NotBlank
 import org.assertj.core.api.Assertions.assertThat
+import org.com.belog.auth.code.AuthErrorCode
 import org.com.belog.global.response.code.CommonErrorCode
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
@@ -31,6 +32,7 @@ import org.springframework.web.bind.annotation.RequestBody
 import org.springframework.web.bind.annotation.RequestMapping
 import org.springframework.web.bind.annotation.RequestParam
 import org.springframework.web.bind.annotation.RestController
+import org.springframework.web.client.RestClientResponseException
 
 @WebMvcTest(controllers = [GlobalExceptionHandlerMvcTest.TestController::class])
 @Import(GlobalExceptionHandler::class, GlobalExceptionHandlerMvcTest.TestController::class)
@@ -60,6 +62,32 @@ class GlobalExceptionHandlerMvcTest {
                 "http_path" to "/test/denied/{id}",
                 "http_status" to 403,
                 "error_code" to "CMN-E006",
+            ),
+        )
+    }
+
+    @Test
+    @DisplayName("5xx 비즈니스 예외는 원인 메시지 없이 예외 종류와 상태를 ERROR 로그로 남긴다")
+    fun serverBusinessErrorLogsCauseWithoutMessage() {
+        val events =
+            captureHandlerLogs {
+                mockMvc
+                    .perform(get("/test/unavailable"))
+                    .andExpect(status().isBadGateway)
+                    .andExpect(jsonPath("$.code").value("AUTH-E003"))
+            }
+
+        val event = events.single()
+        assertThat(event.level).isEqualTo(Level.ERROR)
+        assertThat(event.throwableProxy).isNull()
+        assertThat(event.fields()).isEqualTo(
+            mapOf(
+                "http_method" to "GET",
+                "http_path" to "/test/unavailable",
+                "http_status" to 502,
+                "error_code" to "AUTH-E003",
+                "cause_types" to "RestClientResponseException",
+                "cause_http_status" to 503,
             ),
         )
     }
@@ -228,6 +256,13 @@ class GlobalExceptionHandlerMvcTest {
     class TestController {
         @GetMapping("/denied/{id}")
         fun denied(): Nothing = throw BusinessException(CommonErrorCode.ACCESS_DENIED)
+
+        @GetMapping("/unavailable")
+        fun unavailable(): Nothing =
+            throw BusinessException(
+                AuthErrorCode.GOOGLE_AUTH_SERVER_ERROR,
+                RestClientResponseException("private-response", 503, "Service Unavailable", null, null, null),
+            )
 
         @GetMapping("/unexpected")
         fun unexpected(): Nothing = error("unexpected")

@@ -102,6 +102,7 @@ org.com.belog
 - 클라이언트 입력 오류는 4xx, 서버 내부 오류는 5xx로 구분한다.
 - 모든 예외를 `Exception` 하나로 잡거나 원인을 잃는 새 예외로 바꾸지 않는다.
 - 로그와 오류 응답에 비밀번호, 토큰, 세션 식별자, 개인정보를 노출하지 않는다.
+- 외부 연동 예외를 5xx `BusinessException`으로 바꿀 때는 원인 예외를 전달하고, 발생 지점의 상세 로그는 `WARN`으로 남긴다. `ERROR`는 [GlobalExceptionHandler](../src/main/kotlin/org/com/belog/global/error/GlobalExceptionHandler.kt)가 예외 메시지 없이 한 번만 기록한다.
 
 ## 데이터베이스와 트랜잭션
 

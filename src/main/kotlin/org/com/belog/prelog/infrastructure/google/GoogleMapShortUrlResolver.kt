@@ -2,6 +2,10 @@ package org.com.belog.prelog.infrastructure.google
 
 import org.com.belog.prelog.config.GoogleMapsConfig
 import org.com.belog.prelog.config.GoogleMapsProperties
+import org.com.belog.prelog.domain.MapProvider
+import org.com.belog.prelog.infrastructure.MapProviderFailure
+import org.com.belog.prelog.infrastructure.warnMapProviderFailure
+import org.slf4j.LoggerFactory
 import org.springframework.beans.factory.annotation.Qualifier
 import org.springframework.stereotype.Component
 import java.io.IOException
@@ -29,11 +33,21 @@ class GoogleMapShortUrlResolver(
 
             val response = send(currentUri) ?: return null
             if (response.statusCode() !in REDIRECT_STATUS_CODES) {
+                log.warnMapProviderFailure(MapProvider.GOOGLE, MapProviderFailure.UNEXPECTED_STATUS, status = response.statusCode())
                 return null
             }
 
-            val location = response.headers().firstValue("Location").orElse(null) ?: return null
-            currentUri = runCatching { currentUri.resolve(location) }.getOrNull() ?: return null
+            val nextUri =
+                response
+                    .headers()
+                    .firstValue("Location")
+                    .orElse(null)
+                    ?.let { location -> runCatching { currentUri.resolve(location) }.getOrNull() }
+            if (nextUri == null) {
+                log.warnMapProviderFailure(MapProvider.GOOGLE, MapProviderFailure.INVALID_REDIRECT, status = response.statusCode())
+                return null
+            }
+            currentUri = nextUri
         }
 
         return currentUri.takeIf(urlDetector::isDirectMapUrl)
@@ -51,15 +65,19 @@ class GoogleMapShortUrlResolver(
             httpClient.send(request, HttpResponse.BodyHandlers.discarding())
         } catch (exception: InterruptedException) {
             Thread.currentThread().interrupt()
+            log.warnMapProviderFailure(MapProvider.GOOGLE, MapProviderFailure.REQUEST_FAILED, cause = exception)
             null
         } catch (exception: IOException) {
+            log.warnMapProviderFailure(MapProvider.GOOGLE, MapProviderFailure.REQUEST_FAILED, cause = exception)
             null
         } catch (exception: IllegalArgumentException) {
+            log.warnMapProviderFailure(MapProvider.GOOGLE, MapProviderFailure.REQUEST_FAILED, cause = exception)
             null
         }
     }
 
     companion object {
+        private val log = LoggerFactory.getLogger(GoogleMapShortUrlResolver::class.java)
         private val REDIRECT_STATUS_CODES = setOf(301, 302, 303, 307, 308)
     }
 }

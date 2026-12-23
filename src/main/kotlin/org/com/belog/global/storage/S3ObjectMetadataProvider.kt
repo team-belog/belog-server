@@ -32,7 +32,7 @@ class S3ObjectMetadataProvider(
                     )
                     throw S3ObjectNotFoundException(objectKey, exception)
                 }
-                log.error(
+                log.warn(
                     "S3 object metadata request failed: status={}, errorCode={}, requestId={}",
                     exception.statusCode(),
                     exception.awsErrorDetails()?.errorCode(),
@@ -41,7 +41,7 @@ class S3ObjectMetadataProvider(
                 )
                 throw S3ObjectUnavailableException(objectKey, exception)
             } catch (exception: SdkException) {
-                log.error("S3 object metadata request could not be completed", exception)
+                log.warn("S3 object metadata request could not be completed", exception)
                 throw S3ObjectUnavailableException(objectKey, exception)
             }
 

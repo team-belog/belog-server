@@ -2,10 +2,15 @@ package org.com.belog.prelog.infrastructure.google
 
 import org.com.belog.prelog.config.GoogleMapsConfig
 import org.com.belog.prelog.config.GoogleMapsProperties
+import org.com.belog.prelog.domain.MapProvider
+import org.com.belog.prelog.infrastructure.MapProviderFailure
+import org.com.belog.prelog.infrastructure.warnMapProviderFailure
+import org.slf4j.LoggerFactory
 import org.springframework.beans.factory.annotation.Qualifier
 import org.springframework.stereotype.Component
 import org.springframework.web.client.RestClient
 import org.springframework.web.client.RestClientException
+import org.springframework.web.client.RestClientResponseException
 import java.math.BigDecimal
 
 @Component
@@ -15,6 +20,7 @@ class GooglePlacesClient(
 ) {
     fun getPlace(placeId: String): GooglePlace? {
         if (properties.apiKey.isBlank()) {
+            log.warnMapProviderFailure(MapProvider.GOOGLE, MapProviderFailure.API_KEY_MISSING)
             return null
         }
 
@@ -33,6 +39,12 @@ class GooglePlacesClient(
                 .body(GooglePlaceResponse::class.java)
                 ?.toGooglePlace()
         } catch (exception: RestClientException) {
+            log.warnMapProviderFailure(
+                provider = MapProvider.GOOGLE,
+                failure = MapProviderFailure.REQUEST_FAILED,
+                status = (exception as? RestClientResponseException)?.statusCode?.value(),
+                cause = exception,
+            )
             null
         }
     }
@@ -42,6 +54,7 @@ class GooglePlacesClient(
         coordinates: GoogleMapCoordinates?,
     ): GooglePlace? {
         if (properties.apiKey.isBlank()) {
+            log.warnMapProviderFailure(MapProvider.GOOGLE, MapProviderFailure.API_KEY_MISSING)
             return null
         }
 
@@ -67,6 +80,12 @@ class GooglePlacesClient(
                 ?.firstOrNull()
                 ?.toGooglePlace()
         } catch (exception: RestClientException) {
+            log.warnMapProviderFailure(
+                provider = MapProvider.GOOGLE,
+                failure = MapProviderFailure.REQUEST_FAILED,
+                status = (exception as? RestClientResponseException)?.statusCode?.value(),
+                cause = exception,
+            )
             null
         }
     }
@@ -98,6 +117,7 @@ class GooglePlacesClient(
         )
 
     companion object {
+        private val log = LoggerFactory.getLogger(GooglePlacesClient::class.java)
         private const val LANGUAGE_CODE = "ko"
         private const val REGION_CODE = "KR"
         private const val LOCATION_BIAS_RADIUS_METERS = 100.0
