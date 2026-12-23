@@ -111,6 +111,13 @@ ocr:
     connection-timeout: "${UPSTAGE_CONNECTION_TIMEOUT:3s}"
     read-timeout: "${UPSTAGE_READ_TIMEOUT:60s}"
 
+user:
+  signup-notification:
+    slack:
+      webhook-url: "${SIGNUP_SLACK_WEBHOOK_URL:}"
+      connection-timeout: "${SIGNUP_SLACK_CONNECTION_TIMEOUT:2s}"
+      read-timeout: "${SIGNUP_SLACK_READ_TIMEOUT:3s}"
+
 notification:
   outbox:
     polling-interval-ms: "${NOTIFICATION_OUTBOX_POLLING_INTERVAL_MS:10000}"
