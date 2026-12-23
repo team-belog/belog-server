@@ -4,8 +4,11 @@ import org.com.belog.prelog.config.KakaoMapsConfig
 import org.com.belog.prelog.config.KakaoMapsProperties
 import org.com.belog.prelog.domain.MapProvider
 import org.com.belog.prelog.domain.PlanLocation
+import org.com.belog.prelog.infrastructure.MapProviderFailure
 import org.com.belog.prelog.infrastructure.PlanLocationResolver
+import org.com.belog.prelog.infrastructure.warnMapProviderFailure
 import org.com.belog.prelog.service.result.PlanLocationResolution
+import org.slf4j.LoggerFactory
 import org.springframework.beans.factory.annotation.Qualifier
 import org.springframework.stereotype.Component
 import org.springframework.web.util.HtmlUtils
@@ -46,15 +49,18 @@ class KakaoMapLocationResolver(
         val html = fetchPlacePage(placeUri) ?: return failed
         val metadata = parseMetadata(html)
         if (!isMatchingPlace(metadata["og:url"], placeId)) {
+            log.warnMapProviderFailure(MapProvider.KAKAO, MapProviderFailure.PLACE_METADATA_MISSING)
             return failed
         }
 
         val placeName = metadata["og:title"]?.let(HtmlUtils::htmlUnescape)?.takeIf(String::isNotBlank)
         val address = metadata["og:description"]?.let(HtmlUtils::htmlUnescape)?.takeIf(String::isNotBlank)
         val partial = failed.copy(placeName = placeName, address = address)
-        val coordinates =
-            parseCoordinates(metadata["twitter:image"]?.let(HtmlUtils::htmlUnescape))
-                ?: return partial
+        val coordinates = parseCoordinates(metadata["twitter:image"]?.let(HtmlUtils::htmlUnescape))
+        if (coordinates == null) {
+            log.warnMapProviderFailure(MapProvider.KAKAO, MapProviderFailure.COORDINATES_MISSING)
+            return partial
+        }
 
         return try {
             PlanLocationResolution.Resolved(
@@ -107,11 +113,21 @@ class KakaoMapLocationResolver(
         return try {
             val response = sendWithBodyTimeout(request, HttpResponse.BodyHandlers.discarding()) ?: return null
             if (response.statusCode() !in REDIRECT_STATUS_CODES) {
+                log.warnMapProviderFailure(MapProvider.KAKAO, MapProviderFailure.UNEXPECTED_STATUS, status = response.statusCode())
                 return null
             }
-            val location = response.headers().firstValue("Location").orElse(null) ?: return null
-            runCatching { uri.resolve(location) }.getOrNull()
+            val nextUri =
+                response
+                    .headers()
+                    .firstValue("Location")
+                    .orElse(null)
+                    ?.let { location -> runCatching { uri.resolve(location) }.getOrNull() }
+            if (nextUri == null) {
+                log.warnMapProviderFailure(MapProvider.KAKAO, MapProviderFailure.INVALID_REDIRECT, status = response.statusCode())
+            }
+            nextUri
         } catch (exception: IllegalArgumentException) {
+            log.warnMapProviderFailure(MapProvider.KAKAO, MapProviderFailure.REQUEST_FAILED, cause = exception)
             null
         }
     }
@@ -134,7 +150,15 @@ class KakaoMapLocationResolver(
                         .trim()
                 HtmlBodySubscriber(acceptBody = responseInfo.statusCode() == 200 && contentType == "text/html")
             }
-        return response?.body()?.let { bytes -> String(bytes, StandardCharsets.UTF_8) }
+                ?: return null
+        val body = response.body()
+        if (body == null) {
+            val failure =
+                if (response.statusCode() == 200) MapProviderFailure.INVALID_BODY else MapProviderFailure.UNEXPECTED_STATUS
+            log.warnMapProviderFailure(MapProvider.KAKAO, failure, status = response.statusCode())
+            return null
+        }
+        return String(body, StandardCharsets.UTF_8)
     }
 
     private fun <T> sendWithBodyTimeout(
@@ -146,15 +170,18 @@ class KakaoMapLocationResolver(
             response.get(properties.readTimeout.toNanos(), TimeUnit.NANOSECONDS)
         } catch (exception: TimeoutException) {
             response.cancel(true)
+            log.warnMapProviderFailure(MapProvider.KAKAO, MapProviderFailure.REQUEST_FAILED, cause = exception)
             null
         } catch (exception: InterruptedException) {
             response.cancel(true)
             Thread.currentThread().interrupt()
+            log.warnMapProviderFailure(MapProvider.KAKAO, MapProviderFailure.REQUEST_FAILED, cause = exception)
             null
         } catch (exception: ExecutionException) {
             if (exception.cause !is IOException) {
                 throw exception
             }
+            log.warnMapProviderFailure(MapProvider.KAKAO, MapProviderFailure.REQUEST_FAILED, cause = exception)
             null
         }
     }
@@ -251,6 +278,7 @@ class KakaoMapLocationResolver(
     }
 
     companion object {
+        private val log = LoggerFactory.getLogger(KakaoMapLocationResolver::class.java)
         private const val STATIC_MAP_HOST = "staticmap.kakao.com"
         private const val STATIC_MAP_PATH = "/staticmap/og"
         private const val MAX_HTML_BYTES = 65_536

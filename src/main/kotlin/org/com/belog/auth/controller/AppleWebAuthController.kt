@@ -13,6 +13,7 @@ import org.com.belog.auth.domain.AppleLoginPlatform
 import org.com.belog.auth.service.AppleAuthenticationService
 import org.com.belog.global.error.BusinessException
 import org.slf4j.LoggerFactory
+import org.slf4j.event.Level
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.http.CacheControl
 import org.springframework.http.HttpHeaders
@@ -80,7 +81,8 @@ class AppleWebAuthController(
                     .build()
             }
         } catch (exception: BusinessException) {
-            log.warn("Apple web callback rejected: code={}", exception.errorCode.code)
+            val level = if (exception.errorCode.status.is5xxServerError) Level.ERROR else Level.WARN
+            log.atLevel(level).log("Apple web callback rejected: code={}", exception.errorCode.code)
             redirectToFrontend("failed").build()
         } catch (exception: RuntimeException) {
             log.error("Unexpected Apple web callback failure", exception)

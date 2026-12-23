@@ -13,6 +13,8 @@ import org.com.belog.auth.config.AppleAuthProperties
 import org.com.belog.auth.domain.AppleLoginPlatform
 import org.com.belog.auth.domain.AppleUserInfo
 import org.com.belog.global.error.BusinessException
+import org.com.belog.global.error.typeChain
+import org.slf4j.LoggerFactory
 import org.springframework.http.HttpStatus
 import org.springframework.http.MediaType
 import org.springframework.security.oauth2.jwt.Jwt
@@ -91,22 +93,33 @@ class AppleTokenClient(
                 .contentType(MediaType.APPLICATION_FORM_URLENCODED)
                 .body(form)
                 .retrieve()
-                .onStatus({ it.is3xxRedirection }) { _, _ ->
+                .onStatus({ it.is3xxRedirection }) { _, response ->
+                    log.warn("Apple token exchange returned a redirect: status={}", response.statusCode.value())
                     throw BusinessException(AuthErrorCode.APPLE_AUTH_SERVER_ERROR)
                 }.body(AppleTokenResponse::class.java)
                 ?.idToken
                 ?.takeIf(String::isNotBlank)
-                ?: throw BusinessException(AuthErrorCode.APPLE_AUTH_SERVER_ERROR)
+                ?: run {
+                    log.warn("Apple token response did not contain id_token")
+                    throw BusinessException(AuthErrorCode.APPLE_AUTH_SERVER_ERROR)
+                }
         } catch (exception: RestClientResponseException) {
+            val appleError = appleError(exception)
+            log.warn(
+                "Apple token exchange rejected: status={}, error={}",
+                exception.statusCode.value(),
+                appleError?.takeIf(APPLE_ERROR_PATTERN::matches) ?: UNKNOWN_APPLE_ERROR,
+            )
             val errorCode =
-                if (exception.statusCode == HttpStatus.BAD_REQUEST && appleError(exception) == "invalid_grant") {
+                if (exception.statusCode == HttpStatus.BAD_REQUEST && appleError == "invalid_grant") {
                     AuthErrorCode.INVALID_APPLE_AUTHORIZATION_CODE
                 } else {
                     AuthErrorCode.APPLE_AUTH_SERVER_ERROR
                 }
-            throw BusinessException(errorCode)
-        } catch (_: RestClientException) {
-            throw BusinessException(AuthErrorCode.APPLE_AUTH_SERVER_ERROR)
+            throw BusinessException(errorCode, exception)
+        } catch (exception: RestClientException) {
+            log.warn("Apple token exchange could not be completed: cause={}", exception.typeChain())
+            throw BusinessException(AuthErrorCode.APPLE_AUTH_SERVER_ERROR, exception)
         }
 
     private fun appleError(exception: RestClientResponseException): String? =
@@ -119,16 +132,18 @@ class AppleTokenClient(
     private fun decode(idToken: String): Jwt =
         try {
             jwtDecoder.decode(idToken)
-        } catch (_: RestClientException) {
-            throw BusinessException(AuthErrorCode.APPLE_AUTH_SERVER_ERROR)
+        } catch (exception: RestClientException) {
+            log.warn("Apple public key request failed: cause={}", exception.typeChain())
+            throw BusinessException(AuthErrorCode.APPLE_AUTH_SERVER_ERROR, exception)
         } catch (exception: JwtException) {
+            log.warn("Apple ID token could not be decoded: cause={}", exception.typeChain())
             val errorCode =
                 if (generateSequence(exception.cause, Throwable::cause).any { it is RestClientException }) {
                     AuthErrorCode.APPLE_AUTH_SERVER_ERROR
                 } else {
                     AuthErrorCode.INVALID_APPLE_ID_TOKEN
                 }
-            throw BusinessException(errorCode)
+            throw BusinessException(errorCode, exception)
         }
 
     private fun verifiedEmail(jwt: Jwt): String? {
@@ -171,5 +186,8 @@ class AppleTokenClient(
 
     companion object {
         private val CLIENT_SECRET_TTL = Duration.ofMinutes(5)
+        private const val UNKNOWN_APPLE_ERROR = "unknown"
+        private val APPLE_ERROR_PATTERN = Regex("[A-Za-z0-9_.-]{1,64}")
+        private val log = LoggerFactory.getLogger(AppleTokenClient::class.java)
     }
 }

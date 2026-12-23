@@ -6,6 +6,7 @@ import org.com.belog.global.response.CommonResponse
 import org.com.belog.global.response.code.CommonErrorCode
 import org.com.belog.global.response.code.ErrorCode
 import org.slf4j.LoggerFactory
+import org.slf4j.spi.LoggingEventBuilder
 import org.springframework.http.ResponseEntity
 import org.springframework.http.converter.HttpMessageNotReadableException
 import org.springframework.validation.BindException
@@ -22,6 +23,7 @@ import org.springframework.web.bind.MissingServletRequestParameterException
 import org.springframework.web.bind.ServletRequestBindingException
 import org.springframework.web.bind.annotation.ExceptionHandler
 import org.springframework.web.bind.annotation.RestControllerAdvice
+import org.springframework.web.client.RestClientResponseException
 import org.springframework.web.method.annotation.HandlerMethodValidationException
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException
 import org.springframework.web.multipart.support.MissingServletRequestPartException
@@ -35,7 +37,13 @@ class GlobalExceptionHandler {
     fun handleBusinessException(
         exception: BusinessException,
         request: HttpServletRequest,
-    ): ResponseEntity<CommonResponse<ErrorMetadata>> = createLoggedResponse(request, exception.errorCode)
+    ): ResponseEntity<CommonResponse<ErrorMetadata>> =
+        if (exception.errorCode.status.is5xxServerError) {
+            logServerError(request, exception)
+            createResponse(exception.errorCode)
+        } else {
+            createLoggedResponse(request, exception.errorCode)
+        }
 
     @ExceptionHandler(MethodArgumentNotValidException::class)
     fun handleMethodArgumentNotValid(
@@ -158,23 +166,41 @@ class GlobalExceptionHandler {
         return createResponse(errorCode, fieldErrors)
     }
 
+    private fun logServerError(
+        request: HttpServletRequest,
+        exception: BusinessException,
+    ) {
+        val event = log.atError().addRequestFields(request, exception.errorCode)
+        exception.cause?.let { cause ->
+            event.addKeyValue("cause_types", cause.typeChain())
+            cause.causeChain().filterIsInstance<RestClientResponseException>().firstOrNull()?.let { response ->
+                event.addKeyValue("cause_http_status", response.statusCode.value())
+            }
+        }
+        event.log("Server error response")
+    }
+
     private fun logClientError(
         request: HttpServletRequest,
         errorCode: ErrorCode,
         fieldNames: List<String> = emptyList(),
     ) {
-        val path = request.getAttribute(HandlerMapping.BEST_MATCHING_PATTERN_ATTRIBUTE)?.toString() ?: UNRESOLVED_PATH
-        val event =
-            log
-                .atWarn()
-                .addKeyValue("http_method", request.method)
-                .addKeyValue("http_path", path)
-                .addKeyValue("http_status", errorCode.status.value())
-                .addKeyValue("error_code", errorCode.code)
+        val event = log.atWarn().addRequestFields(request, errorCode)
         if (fieldNames.isNotEmpty()) {
             event.addKeyValue("field_names", fieldNames.distinct().sorted().joinToString(","))
         }
         event.log("Client request failed")
+    }
+
+    private fun LoggingEventBuilder.addRequestFields(
+        request: HttpServletRequest,
+        errorCode: ErrorCode,
+    ): LoggingEventBuilder {
+        val path = request.getAttribute(HandlerMapping.BEST_MATCHING_PATTERN_ATTRIBUTE)?.toString() ?: UNRESOLVED_PATH
+        return addKeyValue("http_method", request.method)
+            .addKeyValue("http_path", path)
+            .addKeyValue("http_status", errorCode.status.value())
+            .addKeyValue("error_code", errorCode.code)
     }
 
     private fun createResponse(

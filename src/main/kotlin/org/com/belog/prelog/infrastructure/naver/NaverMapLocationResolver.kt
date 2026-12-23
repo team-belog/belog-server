@@ -1,8 +1,11 @@
 package org.com.belog.prelog.infrastructure.naver
 
 import org.com.belog.prelog.domain.MapProvider
+import org.com.belog.prelog.infrastructure.MapProviderFailure
 import org.com.belog.prelog.infrastructure.PlanLocationResolver
+import org.com.belog.prelog.infrastructure.warnMapProviderFailure
 import org.com.belog.prelog.service.result.PlanLocationResolution
+import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Component
 import java.io.IOException
 import java.net.URI
@@ -65,21 +68,34 @@ class NaverMapLocationResolver(
         return try {
             val response = httpClient.send(request, HttpResponse.BodyHandlers.discarding())
             if (response.statusCode() !in REDIRECT_STATUS_CODES) {
+                log.warnMapProviderFailure(MapProvider.NAVER, MapProviderFailure.UNEXPECTED_STATUS, status = response.statusCode())
                 return null
             }
-            val location = response.headers().firstValue("Location").orElse(null) ?: return null
-            runCatching { uri.resolve(location) }.getOrNull()
+            val nextUri =
+                response
+                    .headers()
+                    .firstValue("Location")
+                    .orElse(null)
+                    ?.let { location -> runCatching { uri.resolve(location) }.getOrNull() }
+            if (nextUri == null) {
+                log.warnMapProviderFailure(MapProvider.NAVER, MapProviderFailure.INVALID_REDIRECT, status = response.statusCode())
+            }
+            nextUri
         } catch (exception: InterruptedException) {
             Thread.currentThread().interrupt()
+            log.warnMapProviderFailure(MapProvider.NAVER, MapProviderFailure.REQUEST_FAILED, cause = exception)
             null
         } catch (exception: IOException) {
+            log.warnMapProviderFailure(MapProvider.NAVER, MapProviderFailure.REQUEST_FAILED, cause = exception)
             null
         } catch (exception: IllegalArgumentException) {
+            log.warnMapProviderFailure(MapProvider.NAVER, MapProviderFailure.REQUEST_FAILED, cause = exception)
             null
         }
     }
 
     companion object {
+        private val log = LoggerFactory.getLogger(NaverMapLocationResolver::class.java)
         private val CONNECTION_TIMEOUT = Duration.ofSeconds(2)
         private val READ_TIMEOUT = Duration.ofSeconds(3)
         private const val MAX_REDIRECTS = 3
