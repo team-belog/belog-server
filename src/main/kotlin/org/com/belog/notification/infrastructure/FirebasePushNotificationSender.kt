@@ -5,6 +5,8 @@ import com.google.firebase.messaging.FirebaseMessaging
 import com.google.firebase.messaging.FirebaseMessagingException
 import com.google.firebase.messaging.MessagingErrorCode
 import com.google.firebase.messaging.MulticastMessage
+import org.slf4j.LoggerFactory
+import org.slf4j.event.Level
 import org.springframework.context.annotation.Profile
 import org.springframework.stereotype.Component
 import com.google.firebase.messaging.Notification as FirebaseNotification
@@ -38,7 +40,9 @@ class FirebasePushNotificationSender(
                 if (sendResponse.isSuccessful) {
                     PushSendOutcome.SUCCESS
                 } else {
-                    classify(sendResponse.exception)
+                    classify(sendResponse.exception).also { failure ->
+                        logFailure(token, payload.notificationId, failure, sendResponse.exception)
+                    }
                 }
             PushSendResult(fcmToken = token, outcome = outcome)
         }
@@ -74,7 +78,28 @@ class FirebasePushNotificationSender(
             else -> PushSendOutcome.PERMANENT_FAILURE
         }
 
+    private fun logFailure(
+        token: String,
+        notificationId: Long,
+        outcome: PushSendOutcome,
+        exception: FirebaseMessagingException?,
+    ) {
+        val level = if (outcome == PushSendOutcome.PERMANENT_FAILURE) Level.ERROR else Level.WARN
+        log
+            .atLevel(level)
+            .addKeyValue("notification_id", notificationId)
+            .addKeyValue("push_outcome", outcome.name)
+            .addKeyValue("fcm_messaging_error_code", exception?.messagingErrorCode?.name ?: UNKNOWN)
+            .addKeyValue("fcm_error_code", exception?.errorCode?.name ?: UNKNOWN)
+            .addKeyValue("fcm_http_status", exception?.httpResponse?.statusCode ?: UNKNOWN)
+            .addKeyValue("fcm_error_message", exception?.message?.replace(token, REDACTED_TOKEN) ?: UNKNOWN)
+            .log("FCM push send failed")
+    }
+
     companion object {
+        private val log = LoggerFactory.getLogger(FirebasePushNotificationSender::class.java)
+        private const val UNKNOWN = "UNKNOWN"
+        private const val REDACTED_TOKEN = "[REDACTED]"
         private const val MAX_TOKENS_PER_MULTICAST = 500
         private const val NOTIFICATION_TITLE = "BELOG"
         private const val DATA_KEY_NOTIFICATION_ID = "notificationId"
