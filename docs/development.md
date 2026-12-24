@@ -11,19 +11,28 @@ org.com.belog
 ├── global
 │   ├── config
 │   ├── error
-│   └── response
+│   ├── response
+│   └── ...
 └── <feature>
+    ├── code
+    ├── config
     ├── controller
-    ├── service
+    │   ├── dto
+    │   └── swagger
     ├── domain
+    ├── infrastructure
     ├── repository
-    └── dto
+    ├── service
+    └── worker
 ```
 
+- `code`에는 기능별 성공·오류 코드, `config`에는 기능 전용 설정과 프로퍼티를 둔다.
+- `infrastructure`에는 S3, 외부 API 등 외부 시스템 연동을, `worker`에는 예약 작업의 진입점을 둔다.
+- 하위 패키지는 기능에 필요한 것만 만든다.
 - 최상위 기능 패키지는 실제 비즈니스 경계를 나타내야 한다.
 - `global`에는 여러 기능에서 실제로 공유하는 설정과 기반 코드만 둔다.
 - 범용 `util` 패키지를 만들기보다 책임이 드러나는 이름을 사용한다.
-- 기능 간 순환 의존을 만들지 않는다.
+- 새로운 기능 간 순환 의존을 만들지 않는다. `group`과 `meeting`, `auth`와 `user`처럼 이미 서로 참조하는 기능에서는 상호 참조를 불필요하게 늘리지 않는다.
 - 컨트롤러가 리포지토리를 직접 호출하거나 엔티티가 웹 계층 타입에 의존하지 않게 한다.
 - 작은 기능에 불필요한 인터페이스나 계층을 미리 만들지 않는다.
 
