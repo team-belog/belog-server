@@ -20,6 +20,10 @@ class SignupNotificationListener(
     @Async(SignupSlackConfig.SIGNUP_SLACK_EXECUTOR)
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
     fun notifySignup(event: UserSignedUpEvent) {
+        if (!signupSlackClient.isEnabled) {
+            return
+        }
+
         signupSlackClient.send(
             userId = event.userId,
             provider = event.provider,

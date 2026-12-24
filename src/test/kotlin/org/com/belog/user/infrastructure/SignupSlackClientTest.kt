@@ -78,7 +78,7 @@ class SignupSlackClientTest {
         send(insecureUrl)
 
         server.verify()
-        assertContains(output.all, "가입 알림 Webhook URL이 HTTPS가 아니어서 전송하지 않습니다. userId=123")
+        assertContains(output.all, "가입 알림 Webhook URL이 HTTPS가 아니어서 알림을 보내지 않습니다.")
         assertFalse(output.all.contains(insecureUrl))
     }
 

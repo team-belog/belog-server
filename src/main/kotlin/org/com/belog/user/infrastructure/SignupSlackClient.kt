@@ -21,17 +21,21 @@ class SignupSlackClient(
     @Qualifier(SignupSlackConfig.SIGNUP_SLACK_REST_CLIENT) private val restClient: RestClient,
     private val properties: SignupSlackProperties,
 ) {
+    val isEnabled: Boolean = properties.webhookUrl.startsWith(HTTPS_PREFIX, ignoreCase = true)
+
+    init {
+        if (properties.webhookUrl.isNotBlank() && !isEnabled) {
+            log.warn("가입 알림 Webhook URL이 HTTPS가 아니어서 알림을 보내지 않습니다.")
+        }
+    }
+
     fun send(
         userId: Long,
         provider: SocialProvider,
         signedUpAt: Instant,
         totalUserCount: Long?,
     ) {
-        if (properties.webhookUrl.isBlank()) {
-            return
-        }
-        if (!properties.webhookUrl.startsWith(HTTPS_PREFIX, ignoreCase = true)) {
-            log.warn("가입 알림 Webhook URL이 HTTPS가 아니어서 전송하지 않습니다. userId={}", userId)
+        if (!isEnabled) {
             return
         }
 

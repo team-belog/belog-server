@@ -21,6 +21,7 @@ import org.mockito.Mockito.after
 import org.mockito.Mockito.doThrow
 import org.mockito.Mockito.timeout
 import org.mockito.Mockito.verify
+import org.mockito.Mockito.`when`
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection
@@ -193,6 +194,7 @@ class UserServiceTest {
 
     @Test
     fun `온보딩이 커밋되면 활성 가입자 수를 포함해 알림을 한 번 보낸다`() {
+        `when`(signupSlackClient.isEnabled).thenReturn(true)
         val withdrawnUserId = createUser("withdrawn-subject", "withdrawn@example.com")
         completeOnboarding(withdrawnUserId, "탈퇴회원")
         withdrawUser(withdrawnUserId)
@@ -212,6 +214,7 @@ class UserServiceTest {
 
     @Test
     fun `온보딩이 롤백되면 가입 알림을 보내지 않는다`() {
+        `when`(signupSlackClient.isEnabled).thenReturn(true)
         val userId = createUser("google-subject", "user@example.com")
 
         TransactionTemplate(transactionManager).executeWithoutResult { status ->
