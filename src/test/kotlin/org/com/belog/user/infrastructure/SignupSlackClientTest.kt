@@ -26,16 +26,28 @@ class SignupSlackClientTest {
     private val server = MockRestServiceServer.bindTo(restClientBuilder).build()
 
     @Test
-    fun `가입 경로와 사용자 ID와 한국 시각을 Slack으로 전송한다`() {
+    fun `가입 정보와 전체 사용자 수를 줄바꿈해 Slack으로 전송한다`() {
         server
             .expect(requestTo(WEBHOOK_URL))
             .andExpect(method(HttpMethod.POST))
             .andExpect(
                 jsonPath("$.text")
-                    .value("🎉 새 사용자가 가입했습니다\n가입 경로: Google · 사용자 ID: 123 · 가입 시각: 2026-12-23 14:30"),
+                    .value("$MESSAGE_WITHOUT_TOTAL\n현재 전체 사용자: 87명"),
             ).andRespond(withSuccess())
 
         send(WEBHOOK_URL)
+
+        server.verify()
+    }
+
+    @Test
+    fun `전체 사용자 수가 없으면 해당 줄만 빼고 전송한다`() {
+        server
+            .expect(requestTo(WEBHOOK_URL))
+            .andExpect(jsonPath("$.text").value(MESSAGE_WITHOUT_TOTAL))
+            .andRespond(withSuccess())
+
+        send(WEBHOOK_URL, totalUserCount = null)
 
         server.verify()
     }
@@ -59,7 +71,10 @@ class SignupSlackClientTest {
         assertFalse(output.all.contains("가입 알림 Slack 전송에 실패했습니다"))
     }
 
-    private fun send(webhookUrl: String) {
+    private fun send(
+        webhookUrl: String,
+        totalUserCount: Long? = 87L,
+    ) {
         SignupSlackClient(
             restClientBuilder.build(),
             SignupSlackProperties(
@@ -71,10 +86,13 @@ class SignupSlackClientTest {
             userId = 123L,
             provider = SocialProvider.GOOGLE,
             signedUpAt = Instant.parse("2026-12-23T05:30:00Z"),
+            totalUserCount = totalUserCount,
         )
     }
 
     companion object {
         private const val WEBHOOK_URL = "https://slack.example/services/test-secret"
+        private const val MESSAGE_WITHOUT_TOTAL =
+            "🎉 새 사용자가 가입했습니다\n가입 경로: Google\n사용자 ID: 123\n가입 시각: 2026-12-23 14:30"
     }
 }

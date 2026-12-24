@@ -25,6 +25,7 @@ class SignupSlackClient(
         userId: Long,
         provider: SocialProvider,
         signedUpAt: Instant,
+        totalUserCount: Long?,
     ) {
         if (properties.webhookUrl.isBlank()) {
             return
@@ -36,7 +37,7 @@ class SignupSlackClient(
                 // 문자열로 넘기면 Webhook 경로가 HTTP 클라이언트 메트릭의 uri 태그에 남는다.
                 .uri(URI.create(properties.webhookUrl))
                 .contentType(MediaType.APPLICATION_JSON)
-                .body(SlackMessage(createText(userId, provider, signedUpAt)))
+                .body(SlackMessage(createText(userId, provider, signedUpAt, totalUserCount)))
                 .retrieve()
                 .toBodilessEntity()
         } catch (exception: RestClientException) {
@@ -50,11 +51,15 @@ class SignupSlackClient(
         userId: Long,
         provider: SocialProvider,
         signedUpAt: Instant,
+        totalUserCount: Long?,
     ): String =
-        """
-        🎉 새 사용자가 가입했습니다
-        가입 경로: ${provider.displayName()} · 사용자 ID: $userId · 가입 시각: ${SIGNED_UP_AT_FORMATTER.format(signedUpAt)}
-        """.trimIndent()
+        listOfNotNull(
+            "🎉 새 사용자가 가입했습니다",
+            "가입 경로: ${provider.displayName()}",
+            "사용자 ID: $userId",
+            "가입 시각: ${SIGNED_UP_AT_FORMATTER.format(signedUpAt)}",
+            totalUserCount?.let { count -> "현재 전체 사용자: ${count}명" },
+        ).joinToString("\n")
 
     private fun SocialProvider.displayName(): String =
         when (this) {

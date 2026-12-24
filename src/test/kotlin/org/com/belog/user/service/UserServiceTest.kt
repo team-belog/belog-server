@@ -192,13 +192,22 @@ class UserServiceTest {
     }
 
     @Test
-    fun `온보딩이 커밋되면 가입 알림을 한 번 보낸다`() {
+    fun `온보딩이 커밋되면 활성 가입자 수를 포함해 알림을 한 번 보낸다`() {
+        val withdrawnUserId = createUser("withdrawn-subject", "withdrawn@example.com")
+        completeOnboarding(withdrawnUserId, "탈퇴회원")
+        withdrawUser(withdrawnUserId)
+        createUser("not-onboarded-subject", "not-onboarded@example.com")
         val userId = createUser("google-subject", "user@example.com")
 
         completeOnboarding(userId, "belog")
 
         verify(signupSlackClient, timeout(SIGNUP_NOTIFICATION_WAIT_MILLIS))
-            .send(eq(userId), eq(SocialProvider.GOOGLE) ?: SocialProvider.GOOGLE, any(Instant::class.java) ?: Instant.EPOCH)
+            .send(
+                eq(userId),
+                eq(SocialProvider.GOOGLE) ?: SocialProvider.GOOGLE,
+                any(Instant::class.java) ?: Instant.EPOCH,
+                eq(1L),
+            )
     }
 
     @Test
@@ -212,7 +221,12 @@ class UserServiceTest {
 
         assertFalse(userRepository.findById(userId).orElseThrow().isOnboardingCompleted)
         verify(signupSlackClient, after(SIGNUP_NOTIFICATION_ABSENCE_MILLIS).never())
-            .send(eq(userId), eq(SocialProvider.GOOGLE) ?: SocialProvider.GOOGLE, any(Instant::class.java) ?: Instant.EPOCH)
+            .send(
+                eq(userId),
+                eq(SocialProvider.GOOGLE) ?: SocialProvider.GOOGLE,
+                any(Instant::class.java) ?: Instant.EPOCH,
+                any(),
+            )
     }
 
     @Test
