@@ -16,6 +16,7 @@ import org.mockito.Mockito.mock
 import org.mockito.Mockito.verify
 import org.mockito.Mockito.verifyNoInteractions
 import org.mockito.Mockito.`when`
+import org.springframework.context.ApplicationEventPublisher
 import org.springframework.transaction.PlatformTransactionManager
 import java.time.Clock
 import java.time.Instant
@@ -32,6 +33,7 @@ class UserProfileImageTest {
             profileImageStorage,
             transactionManager,
             Clock.systemUTC(),
+            mock(ApplicationEventPublisher::class.java),
         )
 
     @Test

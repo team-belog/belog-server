@@ -9,13 +9,19 @@ import org.com.belog.user.domain.ProfileImageSource
 import org.com.belog.user.domain.SocialProvider
 import org.com.belog.user.domain.User
 import org.com.belog.user.infrastructure.ProfileImageStorage
+import org.com.belog.user.infrastructure.SignupSlackClient
 import org.com.belog.user.repository.UserRepository
 import org.com.belog.user.service.command.ProfileImageChange
 import org.com.belog.user.service.result.SocialUserResult
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
+import org.mockito.ArgumentMatchers.any
+import org.mockito.ArgumentMatchers.eq
+import org.mockito.Mockito.after
 import org.mockito.Mockito.doThrow
+import org.mockito.Mockito.timeout
 import org.mockito.Mockito.verify
+import org.mockito.Mockito.`when`
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection
@@ -62,6 +68,9 @@ class UserServiceTest {
 
     @MockitoBean
     private lateinit var profileImageStorage: ProfileImageStorage
+
+    @MockitoBean
+    private lateinit var signupSlackClient: SignupSlackClient
 
     @AfterEach
     fun cleanUp() {
@@ -181,6 +190,46 @@ class UserServiceTest {
         assertEquals("홍", user.lastName)
         assertEquals("길동", user.firstName)
         assertTrue(user.isOnboardingCompleted)
+    }
+
+    @Test
+    fun `온보딩이 커밋되면 활성 가입자 수를 포함해 알림을 한 번 보낸다`() {
+        `when`(signupSlackClient.isEnabled).thenReturn(true)
+        val withdrawnUserId = createUser("withdrawn-subject", "withdrawn@example.com")
+        completeOnboarding(withdrawnUserId, "탈퇴회원")
+        withdrawUser(withdrawnUserId)
+        createUser("not-onboarded-subject", "not-onboarded@example.com")
+        val userId = createUser("google-subject", "user@example.com")
+
+        completeOnboarding(userId, "belog")
+
+        verify(signupSlackClient, timeout(SIGNUP_NOTIFICATION_WAIT_MILLIS))
+            .send(
+                eq(userId),
+                eq(SocialProvider.GOOGLE) ?: SocialProvider.GOOGLE,
+                any(Instant::class.java) ?: Instant.EPOCH,
+                eq(1L),
+            )
+    }
+
+    @Test
+    fun `온보딩이 롤백되면 가입 알림을 보내지 않는다`() {
+        `when`(signupSlackClient.isEnabled).thenReturn(true)
+        val userId = createUser("google-subject", "user@example.com")
+
+        TransactionTemplate(transactionManager).executeWithoutResult { status ->
+            completeOnboarding(userId, "belog")
+            status.setRollbackOnly()
+        }
+
+        assertFalse(userRepository.findById(userId).orElseThrow().isOnboardingCompleted)
+        verify(signupSlackClient, after(SIGNUP_NOTIFICATION_ABSENCE_MILLIS).never())
+            .send(
+                eq(userId),
+                eq(SocialProvider.GOOGLE) ?: SocialProvider.GOOGLE,
+                any(Instant::class.java) ?: Instant.EPOCH,
+                any(),
+            )
     }
 
     @Test
@@ -655,6 +704,8 @@ class UserServiceTest {
     companion object {
         private const val CONCURRENT_LOGIN_COUNT = 2
         private const val LOGIN_LOCK_WAIT_MILLIS = 200L
+        private const val SIGNUP_NOTIFICATION_WAIT_MILLIS = 5_000L
+        private const val SIGNUP_NOTIFICATION_ABSENCE_MILLIS = 300L
 
         @Container
         @ServiceConnection

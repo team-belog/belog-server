@@ -24,6 +24,16 @@ interface UserRepository :
 
     @Query(
         """
+        SELECT COUNT(user)
+        FROM User user
+        WHERE user.onboardingCompletedAt IS NOT NULL
+          AND user.deletedAt IS NULL
+        """,
+    )
+    fun countActiveOnboardedUsers(): Long
+
+    @Query(
+        """
         SELECT user.id
         FROM User user
         WHERE user.activeProvider = :provider

@@ -12,6 +12,7 @@ import org.junit.jupiter.api.Test
 import org.mockito.Mockito.mock
 import org.mockito.Mockito.verifyNoInteractions
 import org.mockito.Mockito.`when`
+import org.springframework.context.ApplicationEventPublisher
 import org.springframework.transaction.PlatformTransactionManager
 import java.time.Clock
 import java.time.Instant
@@ -29,6 +30,7 @@ class UserProfileQueryTest {
             profileImageStorage,
             transactionManager,
             Clock.systemUTC(),
+            mock(ApplicationEventPublisher::class.java),
         )
 
     @Test
