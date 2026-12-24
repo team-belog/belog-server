@@ -30,6 +30,10 @@ class SignupSlackClient(
         if (properties.webhookUrl.isBlank()) {
             return
         }
+        if (!properties.webhookUrl.startsWith(HTTPS_PREFIX, ignoreCase = true)) {
+            log.warn("가입 알림 Webhook URL이 HTTPS가 아니어서 전송하지 않습니다. userId={}", userId)
+            return
+        }
 
         try {
             restClient
@@ -83,6 +87,7 @@ class SignupSlackClient(
 
     companion object {
         private val log = LoggerFactory.getLogger(SignupSlackClient::class.java)
+        private const val HTTPS_PREFIX = "https://"
         private val SIGNED_UP_AT_FORMATTER =
             DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm").withZone(ZoneId.of(BUSINESS_TIME_ZONE))
     }

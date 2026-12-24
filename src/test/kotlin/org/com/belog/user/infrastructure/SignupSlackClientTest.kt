@@ -71,6 +71,17 @@ class SignupSlackClientTest {
         assertFalse(output.all.contains("가입 알림 Slack 전송에 실패했습니다"))
     }
 
+    @Test
+    fun `Webhook URL이 HTTPS가 아니면 전송하지 않고 URL 없이 로그를 남긴다`(output: CapturedOutput) {
+        val insecureUrl = "http://slack.example/services/test-secret"
+
+        send(insecureUrl)
+
+        server.verify()
+        assertContains(output.all, "가입 알림 Webhook URL이 HTTPS가 아니어서 전송하지 않습니다. userId=123")
+        assertFalse(output.all.contains(insecureUrl))
+    }
+
     private fun send(
         webhookUrl: String,
         totalUserCount: Long? = 87L,

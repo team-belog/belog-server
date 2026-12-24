@@ -21,7 +21,7 @@
 - 전체 사용자 수는 온보딩을 완료하고 탈퇴하지 않은 사용자를 전송 직전에 집계한 값입니다. 여러 명이 거의 동시에 가입하면 알림에 같은 수가 표시될 수 있습니다. 집계에 실패하면 이 항목만 빼고 전송합니다.
 - [SignupSlackClient](../src/main/kotlin/org/com/belog/user/infrastructure/SignupSlackClient.kt)는 전송 실패를 `WARN` 로그로 남기며, Webhook URL은 기록하지 않습니다.
 - 내부 참고용 알림이므로 저장하거나 재시도하지 않습니다. Slack 장애, 서버 종료, 전송 대기열 초과 시 알림이 누락될 수 있습니다.
-- `SIGNUP_SLACK_WEBHOOK_URL`에 Slack Incoming Webhook URL을 설정합니다. 값이 비어 있으면 전송하지 않으며, 운영 환경에만 설정합니다.
+- `SIGNUP_SLACK_WEBHOOK_URL`에 Slack Incoming Webhook URL을 설정합니다. 값이 비어 있거나 HTTPS URL이 아니면 전송하지 않으며, 운영 환경에만 설정합니다.
 
 ## 검증 경로
 
